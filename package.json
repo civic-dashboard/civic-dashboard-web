@@ -108,7 +108,7 @@
     "esbuild@0.25.4": true,
     "esbuild@0.28.1": true,
     "esbuild@0.28.2": true,
-    "workerd@1.20260925.1": true,
+    "workerd@1.20261006.1": true,
     "fsevents@2.3.3": true,
     "multiline-ts": false
   }
