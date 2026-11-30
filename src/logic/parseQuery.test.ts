@@ -100,6 +100,26 @@ describe('queryAndTagsToPostgresTextSearchQuery', () => {
       expect(toTsQuery('and or')).toBeNull();
       expect(toTsQuery('-')).toBeNull();
     });
+
+    it('escapes backslashes', () => {
+      expect(toTsQuery('foo\\')).toBe("('foo\\\\')");
+    });
+
+    it('returns null for a word made only of quotes', () => {
+      expect(toTsQuery("'")).toBeNull();
+    });
+
+    it('drops an empty quoted phrase', () => {
+      expect(toTsQuery('"" bikes')).toBe("('bikes')");
+    });
+
+    it('drops empty words at the edges of a quoted phrase', () => {
+      expect(toTsQuery('" bikes "')).toBe("('bikes')");
+    });
+
+    it('drops a negated word made only of quotes', () => {
+      expect(toTsQuery("-' bikes")).toBe("('bikes')");
+    });
   });
 
   describe('tags', () => {
