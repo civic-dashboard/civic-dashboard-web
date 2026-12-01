@@ -19,6 +19,7 @@ describe('GET /api/agenda-item/search', () => {
     ['page=abc', /^Invalid page:/],
     ['pageSize=0', /^Invalid page size:/],
     ['pageSize=101', /^Invalid page size:/],
+    ['pageSize=abc', /^Invalid page size:/],
     ['sortBy=bogus', /^Invalid sort by:/],
     ['sortDirection=bogus', /^Invalid sort direction:/],
     ['decisionBodyIds=1,abc', /^Invalid decision body:/],
