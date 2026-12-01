@@ -15,25 +15,45 @@ export const subscribeToSearch = async (
   { email, textQuery, tags, decisionBodyIds }: Args,
 ) => {
   const subscriber = await getOrCreateSubscriber(db, email);
-  await db
-    .insertInto('Subscriptions')
-    .values({
-      subscriberId: subscriber.id,
-      textQuery,
-      tags: sortedDeduplicatedArray(tags),
-      decisionBodyIds: sortedDeduplicatedArray(decisionBodyIds),
-      tsQuery: sql<string>`to_tsquery('english', ${queryAndTagsToPostgresTextSearchQuery(
-        {
-          textQuery: textQuery,
-          tags: tags as TagEnum[],
-        },
-      )})`,
-    })
-    .onConflict((oc) => oc.doNothing())
-    .execute();
+  const insertSubscription = (subscriberId: number) =>
+    db
+      .insertInto('Subscriptions')
+      .values({
+        subscriberId,
+        textQuery,
+        tags: sortedDeduplicatedArray(tags),
+        decisionBodyIds: sortedDeduplicatedArray(decisionBodyIds),
+        tsQuery: sql<string>`to_tsquery('english', ${queryAndTagsToPostgresTextSearchQuery(
+          {
+            textQuery: textQuery,
+            tags: tags as TagEnum[],
+          },
+        )})`,
+      })
+      .onConflict((oc) => oc.doNothing())
+      .execute();
 
-  return subscriber;
+  try {
+    await insertSubscription(subscriber.id);
+    return subscriber;
+  } catch (error) {
+    // A concurrent unsubscribe can delete this subscriber after it is fetched.
+    // So we recreate it and retry if the insert fails its foreign key check.
+    if (!isForeignKeyViolation(error)) throw error;
+
+    const currentSubscriber = await getOrCreateSubscriber(db, email);
+    await insertSubscription(currentSubscriber.id);
+
+    return currentSubscriber;
+  }
 };
+
+const isForeignKeyViolation = (error: unknown): boolean =>
+  typeof error === 'object' &&
+  error !== null &&
+  'code' in error &&
+  error.code === '23503'; // Foreign key violation PostgreSQL code 23503
+
 type UnsubscribeArgs = {
   token: string;
   subscriptionId: number;
@@ -116,7 +136,7 @@ export const validateToken = async (db: Kysely<DB>, token: string) => {
 
 export const getOrCreateSubscriber = async (db: Kysely<DB>, email: string) => {
   if (!email || !email.trim()) throw new Error('Email cannot be empty');
-  return await db
+  const subscriber = await db
     .with('new', (db) =>
       db
         .insertInto('Subscribers')
@@ -132,6 +152,15 @@ export const getOrCreateSubscriber = async (db: Kysely<DB>, email: string) => {
         .select(['id', 'unsubscribeToken']),
     )
     .selectAll()
+    .executeTakeFirst();
+
+  if (subscriber) return subscriber;
+
+  // Look up the subscriber again if a concurrent request created it.
+  return await db
+    .selectFrom('Subscribers')
+    .where('email', '=', email)
+    .select(['id', 'unsubscribeToken'])
     .executeTakeFirstOrThrow();
 };
 
