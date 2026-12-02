@@ -6,7 +6,7 @@ export const parseNumberParam = (
   if (param === null) {
     return undefined;
   }
-  return parseInt(param);
+  return /^-?\d+$/.test(param) ? parseInt(param) : NaN;
 };
 
 export const parseDateParam = (searchParams: URLSearchParams, name: string) => {
