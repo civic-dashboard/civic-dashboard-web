@@ -155,36 +155,36 @@ export function FullPageAgendaItemCard({
       Footer={() => (
         <>
           {isMeetingUpcomingOrToday && decisionBody && (
-            <SubmitCommentModal
-              agendaItem={item}
-              decisionBody={decisionBody}
-              trigger={
-                <Button
-                  size="lg"
-                  variant="outline"
-                  className="grow sm:flex-initial"
-                  data-umami-event="Submit comment"
-                >
-                  Submit a comment
-                </Button>
-              }
-            />
-          )}
-          {isMeetingUpcomingOrToday && decisionBody && (
-            <RequestToSpeakModal
-              agendaItem={item}
-              decisionBody={decisionBody}
-              trigger={
-                <Button
-                  size="lg"
-                  variant="outline"
-                  className="grow sm:flex-initial"
-                  data-umami-event="Request to speak"
-                >
-                  Request to speak
-                </Button>
-              }
-            />
+            <>
+              <SubmitCommentModal
+                agendaItem={item}
+                decisionBody={decisionBody}
+                trigger={
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    className="grow sm:flex-initial"
+                    data-umami-event="Submit comment"
+                  >
+                    Submit a comment
+                  </Button>
+                }
+              />
+              <RequestToSpeakModal
+                agendaItem={item}
+                decisionBody={decisionBody}
+                trigger={
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    className="grow sm:flex-initial"
+                    data-umami-event="Request to speak"
+                  >
+                    Request to speak
+                  </Button>
+                }
+              />
+            </>
           )}
         </>
       )}
