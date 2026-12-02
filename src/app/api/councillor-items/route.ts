@@ -8,12 +8,15 @@ export async function GET(request: NextRequest) {
   const page = parseNumberParam(searchParams, 'page') ?? 1;
 
   if (Number.isNaN(page) || page < 1) {
-    return Response.json({ error: `Invalid page: ${page} ` }, { status: 422 });
+    return Response.json(
+      { error: `Invalid page: ${searchParams.get('page')} ` },
+      { status: 422 },
+    );
   }
   const pageSize = parseNumberParam(searchParams, 'pageSize') ?? 10;
   if (Number.isNaN(pageSize) || pageSize < 1 || pageSize > 100) {
     return Response.json(
-      { error: `Invalid page size: ${pageSize}` },
+      { error: `Invalid page size: ${searchParams.get('pageSize')}` },
       { status: 422 },
     );
   }
@@ -21,15 +24,17 @@ export async function GET(request: NextRequest) {
   const contactSlug = searchParams.get('contactSlug');
   if (!contactSlug) {
     return Response.json(
-      { error: `Invalid contact slug in request: ${request}` },
+      { error: 'Missing required parameter: contactSlug' },
       { status: 422 },
     );
   }
-  const [agendaItems, itemCount] = await getCouncillorItemsPaginated(
-    contactSlug,
-    page,
-    pageSize,
-  );
+  let result: Awaited<ReturnType<typeof getCouncillorItemsPaginated>>;
+  try {
+    result = await getCouncillorItemsPaginated(contactSlug, page, pageSize);
+  } catch (e) {
+    return Response.json({ error: (e as Error).message }, { status: 500 });
+  }
+  const [agendaItems, itemCount] = result;
   const res = Response.json(agendaItems);
   res.headers.set('agenda-item-count', itemCount.toString());
 
