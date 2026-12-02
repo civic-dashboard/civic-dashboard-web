@@ -41,6 +41,15 @@ jobs:
       - name: Check that there is no diff
         run: git diff --exit-code
 
+      # Database tests clear every table, so they get their own database.
+      - name: Create test database
+        run: docker compose exec -T database createdb -U postgres civic_dashboard_test
+
+      - name: Run database tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:54320/civic_dashboard_test
+        run: npm run db:run-migrations && npm run test:db
+
       - name: Dump docker logs
         if: always() # Ensure this runs if earlier steps fail
         run: docker compose logs database
