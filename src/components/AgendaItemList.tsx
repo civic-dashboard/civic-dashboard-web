@@ -161,9 +161,9 @@ function AgendaItemListInner({ initialSearchParams, decisionBodies }: Props) {
         <p>
           Here are agenda items that the City of Toronto will discuss at
           upcoming meetings. You can provide feedback on these items by
-          submitting comments by email, which will be read at the meeting, or
-          requesting to speak at the meeting live, in person or over video
-          conferencing.
+          submitting a comment through the City&rsquo;s online form, which
+          members can read before they vote, or by requesting to speak at the
+          meeting live, in person or over video conferencing.
         </p>
       </div>
       <UpcomingPastToggle />
