@@ -37,6 +37,7 @@ Run `npm run validate` before you consider a change done, and fix everything it 
 ## Conventions
 
 - Import with the `@/` alias, which maps to `src/`. ESLint rejects relative imports.
+- Comment only what a reader can't get from the current code, such as a constraint or a workaround. Don't explain a change or refer to how the code used to work.
 - Put code where docs/CODEBASE.md says it goes. Pages in `src/app` stay thin, and the UI lives in `src/components`.
 - Use the wrappers in `src/components/ui` instead of importing `@radix-ui/*` directly.
 - When you add a dependency, document it in docs/DEPENDENCIES.md. Import it in one wrapper module and block direct imports with `no-restricted-imports` in `eslint.config.mjs`, the same way `src/logic/toSlug.ts` wraps `slugify`.
