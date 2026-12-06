@@ -21,5 +21,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Validate
-        run: npm run validate
+      # `npm run validate` also runs the tests, which have their own check.
+      - name: Lint
+        run: npx next typegen && npm run lint

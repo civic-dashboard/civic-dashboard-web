@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint --max-warnings 0 . && tsc --noEmit",
-    "validate": "next typegen && npm run lint",
+    "validate": "next typegen && npm run lint && npm test",
     "format": "eslint --fix .",
     "test": "vitest run",
     "test:watch": "vitest",
