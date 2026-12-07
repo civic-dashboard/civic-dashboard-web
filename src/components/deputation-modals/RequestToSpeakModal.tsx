@@ -5,6 +5,7 @@ import { AgendaItem } from '@/database/queries/agendaItems';
 import { HelpCircle } from 'lucide-react';
 import { ReactNode } from 'react';
 import { PublicParticipationModal } from '@/components/deputation-modals/PublicParticipationModal';
+import { ExternalLink } from '@/components/ExternalLink';
 
 interface Props {
   agendaItem: AgendaItem;
@@ -47,14 +48,12 @@ export function RequestToSpeakModal({
         </p>
         <p className="mt-4">
           To learn more about speaking to committees, visit{' '}
-          <a
+          <ExternalLink
             href="https://toronto.ca/council"
             className="classic-link"
-            target="_blank"
-            rel="noopener noreferrer"
           >
             toronto.ca/council
-          </a>
+          </ExternalLink>
           .
         </p>
       </div>

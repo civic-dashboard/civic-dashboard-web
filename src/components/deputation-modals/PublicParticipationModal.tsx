@@ -10,7 +10,8 @@ import {
   makePublicParticipationUrl,
   PublicParticipationAction,
 } from '@/components/deputation-modals/utils';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink } from '@/components/ExternalLink';
+import { ExternalLink as ExternalLinkIcon } from 'lucide-react';
 import { ReactNode } from 'react';
 
 interface Props {
@@ -78,15 +79,13 @@ export function PublicParticipationModal({
         </p>
         <div className="flex gap-2 mb-4">
           <Button asChild size="md">
-            <a
+            <ExternalLink
               href={makePublicParticipationUrl(agendaItem.reference, action)}
-              target="_blank"
-              rel="noopener noreferrer"
               onClick={() => logAnalytics(analyticsEvent)}
             >
-              <ExternalLink />
+              <ExternalLinkIcon />
               {actionLabel}
-            </a>
+            </ExternalLink>
           </Button>
         </div>
       </DialogContent>
