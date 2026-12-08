@@ -1,14 +1,17 @@
 'use client';
 import AgendaItemResults from '@/app/councillors/[contactSlug]/components/AgendaItemResults';
+import { VoteTerm } from '@/logic/voteTerm';
 //import { useState } from 'react';
 //import { SearchInput } from '@/components/SearchInput';
 
 export default function CouncillorVoteContent({
   contactSlug,
   currentPage,
+  term,
 }: {
   contactSlug: string;
   currentPage: number;
+  term: VoteTerm;
 }) {
   //const [searchTerm, setSearchTerm] = useState(''); // frontend search removed with Issue #238
 
@@ -26,6 +29,7 @@ export default function CouncillorVoteContent({
         currentPage={currentPage}
         //searchTerm={searchTerm}
         contactSlug={contactSlug}
+        term={term}
       />
     </>
   );
