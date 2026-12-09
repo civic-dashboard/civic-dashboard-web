@@ -78,10 +78,8 @@ describe('upsertDecisionBodies', () => {
 
   it('updates an existing body instead of adding a second row', async () => {
     await upsertDecisionBodies(db, [decisionBody()]);
-    const before = await db
-      .selectFrom('DecisionBodies')
-      .select('updatedAt')
-      .executeTakeFirstOrThrow();
+    const before = new Date('2020-01-01T00:00:00Z');
+    await db.updateTable('DecisionBodies').set({ updatedAt: before }).execute();
 
     const renamed = decisionBody({
       termId: 9,
@@ -105,9 +103,7 @@ describe('upsertDecisionBodies', () => {
       .selectFrom('DecisionBodies')
       .select('updatedAt')
       .executeTakeFirstOrThrow();
-    expect(after.updatedAt.getTime()).toBeGreaterThanOrEqual(
-      before.updatedAt.getTime(),
-    );
+    expect(after.updatedAt.getTime()).toBeGreaterThan(before.getTime());
   });
 
   it('keeps the last copy when the same body appears twice in one call', async () => {
