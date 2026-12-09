@@ -32,7 +32,13 @@ export async function GET(request: NextRequest) {
   try {
     result = await getCouncillorItemsPaginated(contactSlug, page, pageSize);
   } catch (e) {
-    return Response.json({ error: (e as Error).message }, { status: 500 });
+    // Log the details for maintainers, but don't send them to the caller:
+    // the message can reveal internal configuration.
+    console.error('Error fetching councillor items:', e);
+    return Response.json(
+      { error: 'Failed to fetch councillor items' },
+      { status: 500 },
+    );
   }
   const [agendaItems, itemCount] = result;
   const res = Response.json(agendaItems);

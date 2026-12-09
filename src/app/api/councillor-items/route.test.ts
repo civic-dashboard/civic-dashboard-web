@@ -1,17 +1,25 @@
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET } from '@/app/api/councillor-items/route';
+import { getCouncillorItemsPaginated } from '@/logic/councillorItems';
+
+vi.mock('@/logic/councillorItems', () => ({
+  getCouncillorItemsPaginated: vi.fn(),
+}));
+
+const getItems = vi.mocked(getCouncillorItemsPaginated);
 
 const get = (query: string) =>
   GET(new NextRequest(`http://localhost/api/councillor-items?${query}`));
 
 describe('GET /api/councillor-items', () => {
   beforeEach(() => {
-    vi.stubEnv('DATABASE_URL', '');
+    getItems.mockReset();
+    getItems.mockResolvedValue([[], 0]);
   });
 
   afterEach(() => {
-    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
   });
 
   it.each([
@@ -31,14 +39,60 @@ describe('GET /api/councillor-items', () => {
 
     expect(response.status).toBe(422);
     expect(body.error).toMatch(message);
+    expect(getItems).not.toHaveBeenCalled();
   });
 
-  it('returns a JSON error when the query fails', async () => {
-    // No database is configured, so the query throws.
-    const response = await get('contactSlug=x');
-    const body = (await response.json()) as { error: string };
+  it('returns the items and their count when the query succeeds', async () => {
+    const items = [{ agendaItemId: 1 }] as unknown as Awaited<
+      ReturnType<typeof getCouncillorItemsPaginated>
+    >[0];
+    getItems.mockResolvedValue([items, 42]);
 
-    expect(response.status).toBe(500);
-    expect(body.error).toEqual(expect.any(String));
+    const response = await get('contactSlug=jane-doe&page=2&pageSize=5');
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(items);
+    expect(response.headers.get('agenda-item-count')).toBe('42');
+    expect(getItems).toHaveBeenCalledWith('jane-doe', 2, 5);
+  });
+
+  it('uses page 1 and page size 10 when they are not given', async () => {
+    await get('contactSlug=jane-doe');
+
+    expect(getItems).toHaveBeenCalledWith('jane-doe', 1, 10);
+  });
+
+  describe('when the query fails', () => {
+    const internalMessage =
+      'No value for "DATABASE_URL" or "HYPERDRIVE" provided';
+
+    it.each([
+      ['an Error', new Error(internalMessage)],
+      ['a string', internalMessage],
+      ['undefined', undefined],
+      ['null', null],
+    ])(
+      'returns a fixed 500 message and logs the error when it throws %s',
+      async (_label, thrown) => {
+        const consoleError = vi
+          .spyOn(console, 'error')
+          .mockImplementation(() => {});
+        getItems.mockRejectedValue(thrown);
+
+        const response = await get('contactSlug=x');
+        const text = await response.text();
+
+        expect(response.status).toBe(500);
+        expect(JSON.parse(text)).toEqual({
+          error: 'Failed to fetch councillor items',
+        });
+        expect(text).not.toContain('DATABASE_URL');
+        expect(text).not.toContain('HYPERDRIVE');
+        expect(consoleError).toHaveBeenCalledWith(
+          'Error fetching councillor items:',
+          thrown,
+        );
+      },
+    );
   });
 });
