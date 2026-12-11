@@ -1,6 +1,7 @@
 import { parseNumberParam } from '@/api/utils';
 import { NextRequest } from 'next/server';
 import { getCouncillorItemsPaginated } from '@/logic/councillorItems';
+import { parseVoteTerm } from '@/logic/voteTerm';
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -18,6 +19,14 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  const term = parseVoteTerm(searchParams.get('term'));
+  if (!term) {
+    return Response.json(
+      { error: `Invalid term: ${searchParams.get('term')}` },
+      { status: 422 },
+    );
+  }
+
   const contactSlug = searchParams.get('contactSlug');
   if (!contactSlug) {
     return Response.json(
@@ -29,6 +38,7 @@ export async function GET(request: NextRequest) {
     contactSlug,
     page,
     pageSize,
+    term,
   );
   const res = Response.json(agendaItems);
   res.headers.set('agenda-item-count', itemCount.toString());
