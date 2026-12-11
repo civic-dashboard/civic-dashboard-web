@@ -47,7 +47,7 @@
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",
     "cmdk": "^1.0.0",
-    "csv-parse": "^5.5.6",
+    "csv-parse": "^7.0.3",
     "hash-sum": "2.0.0",
     "kysely": "^0.29.4",
     "kysely-postgres-js": "^5.1.0",
