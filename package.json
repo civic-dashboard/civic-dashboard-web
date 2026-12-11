@@ -93,7 +93,7 @@
     "nodemailer": "^10.6.1",
     "pg": "^8.23.1",
     "postcss": "^8",
-    "prettier": "3.9.10",
+    "prettier": "3.10.2",
     "react-email": "^6.11.17",
     "tailwindcss": "^4.2.4",
     "tsx": "^4.23.15",
