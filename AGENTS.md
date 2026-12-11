@@ -18,7 +18,7 @@ Use the Node version in `.tool-versions` and install with `npm ci`. That is enou
 
 ## Validation
 
-Run `npm run validate` before you consider a change done, and fix everything it reports. It runs `next typegen`, then ESLint with `--max-warnings 0`, then `tsc --noEmit`, then the Vitest unit tests. A single warning fails it. In CI, the Lint and Test checks run the same steps between them.
+Run `npm run validate` before you consider a change done, and fix everything it reports. It runs `next typegen`, then ESLint with `--max-warnings 0`, then `tsc --noEmit`, then the Vitest unit tests. A single warning fails it. In CI, the Lint check runs `npm run lint` (everything but the tests) and the Test check runs `npm test`.
 
 `npm run format` fixes many ESLint and Prettier errors automatically. If a lint rule can't reasonably be satisfied, follow the `eslint-disable` guidance in docs/CONTRIBUTING.md: disable it for that one line and leave a comment saying why.
 
