@@ -1,7 +1,9 @@
 import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { createDB } from '@/database/kyselyDb';
-import CouncillorBio from '@/app/councillors/[contactSlug]/components/CouncillorBio';
+import CouncillorBio, {
+  ContactBioInfo,
+} from '@/app/councillors/[contactSlug]/components/CouncillorBio';
 import CouncillorVoteContent from '@/app/councillors/[contactSlug]/components/CouncillorVoteContent';
 import { Kysely } from 'kysely';
 import { DB } from '@/database/allDbTypes';
@@ -66,11 +68,57 @@ async function getMayor(db: Kysely<DB>, contactSlug: string) {
     .where('Mayors.contactSlug', '=', contactSlug)
     .executeTakeFirst();
 }
-async function getCouncillorOrMayor(db: Kysely<DB>, contactSlug: string) {
+// Someone who has left council but has votes on record. Their newest contact
+// row can be older than their last term (e.g. if they left mid-term before the
+// next contact file was published), so the term comes from their votes.
+async function getFormerMember(db: Kysely<DB>, contactSlug: string) {
+  return await db
+    .selectFrom('RawContacts')
+    .innerJoin(
+      (eb) =>
+        eb
+          .selectFrom('RawVotes')
+          .select(['contactSlug', eb.fn.max('term').as('lastTerm')])
+          .where('contactSlug', '=', contactSlug)
+          .groupBy('contactSlug')
+          .as('LastVote'),
+      (join) =>
+        join.onRef('LastVote.contactSlug', '=', 'RawContacts.contactSlug'),
+    )
+    .select([
+      'RawContacts.contactName',
+      'RawContacts.photoUrl',
+      'RawContacts.primaryRole',
+      'RawContacts.wardName',
+      'RawContacts.wardId',
+      'LastVote.lastTerm',
+    ])
+    .where('RawContacts.contactSlug', '=', contactSlug)
+    .orderBy('RawContacts.term', 'desc')
+    .limit(1)
+    .executeTakeFirst();
+}
+
+async function getCouncillorOrMayor(
+  db: Kysely<DB>,
+  contactSlug: string,
+): Promise<ContactBioInfo | undefined> {
   const councillor = await getCouncillor(db, contactSlug);
   if (councillor) return { role: 'Councillor' as const, ...councillor };
   const mayor = await getMayor(db, contactSlug);
   if (mayor) return { role: 'Mayor' as const, ...mayor };
+  const former = await getFormerMember(db, contactSlug);
+  if (former) {
+    // Their old email and phone now belong to whoever holds the office.
+    const { primaryRole, lastTerm, ...rest } = former;
+    return {
+      ...rest,
+      role: primaryRole === 'Mayor' ? 'Mayor' : 'Councillor',
+      email: null,
+      phone: null,
+      formerTerm: lastTerm,
+    };
+  }
   return undefined;
 }
 
@@ -107,6 +155,8 @@ export default async function CouncillorVotePage(props: {
   const committees = Object.values(decisionBodies)
     .filter(
       (body) =>
+        // The committee list only covers the current term
+        !contact.formerTerm &&
         body.termId === currentTermId &&
         //Everyone is already part of council so we don't want to just list "City Council"
         body.decisionBodyPublishLabelCd !== 'COUNCIL' &&
