@@ -18,11 +18,11 @@ Use the Node version in `.tool-versions` and install with `npm ci`. That is enou
 
 ## Validation
 
-Run `npm run validate` before you consider a change done, and fix everything it reports. It runs `next typegen`, then ESLint with `--max-warnings 0`, then `tsc --noEmit`, so a single warning fails it. CI's Lint check runs the same command.
+Run `npm run validate` before you consider a change done, and fix everything it reports. It runs `next typegen`, then ESLint with `--max-warnings 0`, then `tsc --noEmit`, then the Vitest unit tests. A single warning fails it. In CI, the Lint check runs `npm run lint` (everything but the tests) and the Test check runs `npm test`.
 
 `npm run format` fixes many ESLint and Prettier errors automatically. If a lint rule can't reasonably be satisfied, follow the `eslint-disable` guidance in docs/CONTRIBUTING.md: disable it for that one line and leave a comment saying why.
 
-Also run `npm test`, which runs the Vitest unit tests. They need no database or `.env` file. Put a test file next to the code it tests (`toSlug.test.ts` beside `toSlug.ts`). CI's Test check (`.github/workflows/test.yml`) runs them on every PR.
+`npm test` runs only the unit tests. They need no database or `.env` file. Put a test file next to the code it tests (`toSlug.test.ts` beside `toSlug.ts`).
 
 `npm run validate` does not build the app or run migrations. On every PR, the Check migrations workflow (`.github/workflows/check_migrations.yml`) runs migrations against an empty database and checks the generated types are up to date. The preview workflow (`.github/workflows/preview.yml`) builds and deploys the app only for PRs opened from a branch in this repository; PRs from forks get no preview build.
 
@@ -37,6 +37,7 @@ Also run `npm test`, which runs the Vitest unit tests. They need no database or 
 ## Conventions
 
 - Import with the `@/` alias, which maps to `src/`. ESLint rejects relative imports.
+- Comment only what a reader can't get from the current code, such as a constraint or a workaround. Don't explain a change or refer to how the code used to work.
 - Put code where docs/CODEBASE.md says it goes. Pages in `src/app` stay thin, and the UI lives in `src/components`.
 - Use the wrappers in `src/components/ui` instead of importing `@radix-ui/*` directly.
 - When you add a dependency, document it in docs/DEPENDENCIES.md. Import it in one wrapper module and block direct imports with `no-restricted-imports` in `eslint.config.mjs`, the same way `src/logic/toSlug.ts` wraps `slugify`.
