@@ -12,6 +12,7 @@
     "format": "eslint --fix .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:db": "vitest run --config vitest.db.config.ts",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "preview:remote": "opennextjs-cloudflare build && opennextjs-cloudflare preview --remote",
     "preview-remote:worker": "opennextjs-cloudflare build && wrangler versions upload",

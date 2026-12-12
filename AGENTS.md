@@ -24,6 +24,8 @@ Run `npm run validate` before you consider a change done, and fix everything it 
 
 Also run `npm test`, which runs the Vitest unit tests. They need no database or `.env` file. Put a test file next to the code it tests (`toSlug.test.ts` beside `toSlug.ts`). CI's Test check (`.github/workflows/test.yml`) runs them on every PR.
 
+`npm run validate` does not run the database tests (`*.db.test.ts`). If you change a migration or code that reads or writes the database, also run `npm run test:db`. It needs Docker and a separate test database, as described under "Running tests" in the README. If you can't run it, say so in the PR. The Check migrations workflow runs these tests on every PR.
+
 `npm run validate` does not build the app or run migrations. On every PR, the Check migrations workflow (`.github/workflows/check_migrations.yml`) runs migrations against an empty database and checks the generated types are up to date. The preview workflow (`.github/workflows/preview.yml`) builds and deploys the app only for PRs opened from a branch in this repository; PRs from forks get no preview build.
 
 ## Guardrails
