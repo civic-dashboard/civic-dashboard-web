@@ -16,11 +16,11 @@ export default async function Home({
   const params = await searchParams;
   const decisionBodies = await getCachedDecisionBodies();
   return (
-    <div className="min-h-screen flex flex-col items-center">
+    <main className="min-h-screen flex flex-col items-center">
       <AgendaItemList
         initialSearchParams={params}
         decisionBodies={decisionBodies}
       />
-    </div>
+    </main>
   );
 }
