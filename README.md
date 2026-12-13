@@ -88,6 +88,8 @@ npm test            # run all tests once
 npm run test:watch  # re-run tests as you edit
 ```
 
+`npm run validate` also runs the tests, after the lint and type checks.
+
 Tests also run automatically on every pull request. They don't need the database or any environment files.
 
 ### Emails
