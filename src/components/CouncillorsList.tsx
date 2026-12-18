@@ -21,10 +21,35 @@ export const CouncillorsList = ({
   }>;
   query?: string;
 }) => {
+  const councillorsOnly = councillors.filter((c) => {
+    return c.role === 'Councillor';
+  });
+  const mayor = councillors.find((c) => {
+    return c.role === 'Mayor';
+  });
   return (
     <>
+      {mayor && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mb-4">
+          {' '}
+          <Link
+            href={`/councillors/${mayor.contactSlug}`}
+            prefetch={false}
+            className="flex justify-between rounded-md border p-4 items-center border-slate-200 bg-white text-slate-950 shadow-sm dark:border-slate-800 dark:bg-slate-950 dark:text-slate-50"
+          >
+            <div>
+              <h3 className="font-bold">{mayor.role}</h3>
+              <p className="flex items-center gap-2">
+                {mayor.contactName} <ChevronRightIcon size={16} />
+              </p>{' '}
+            </div>
+
+            <Avatar src={mayor.photoUrl} size={52} />
+          </Link>
+        </div>
+      )}
       <ul className="grid grid-cols-1 md:grid-cols-2 gap-2">
-        {councillors.map((councillor) => (
+        {councillorsOnly.map((councillor) => (
           <li
             key={councillor.contactSlug}
             className={cn(
@@ -40,10 +65,7 @@ export const CouncillorsList = ({
               <Avatar src={councillor.photoUrl} size={52} />
               <div>
                 <h3 className="text-lg">{councillor.contactName}</h3>
-                <p>
-                  {councillor.role === 'Councillor' && councillor.wardName}
-                  {councillor.role === 'Mayor' && 'Mayor of Toronto'}
-                </p>
+                <p>{councillor.wardName}</p>
               </div>
               <div className="ml-auto">
                 <ChevronRightIcon />
