@@ -88,7 +88,19 @@ npm test            # run all tests once
 npm run test:watch  # re-run tests as you edit
 ```
 
+`npm run validate` also runs the tests, after the lint and type checks.
+
 Tests also run automatically on every pull request. They don't need the database or any environment files.
+
+Database tests end in `.db.test.ts` and run separately. They clear every table before each test, so they only run against a database whose name ends in `_test`, never your local data. To set one up once and run them:
+
+```sh
+docker compose exec database createdb -U postgres civic_dashboard_test
+DATABASE_URL=postgresql://postgres:postgres@localhost:54320/civic_dashboard_test npm run db:run-migrations
+DATABASE_URL=postgresql://postgres:postgres@localhost:54320/civic_dashboard_test npm run test:db
+```
+
+Run the migrations command again after pulling new migrations. On pull requests, the Check migrations job runs these tests.
 
 ### Emails
 
