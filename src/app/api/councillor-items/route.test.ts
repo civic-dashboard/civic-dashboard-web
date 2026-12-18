@@ -21,6 +21,8 @@ describe('GET /api/councillor-items', () => {
     ['contactSlug=x&pageSize=0', /^Invalid page size:/],
     ['contactSlug=x&pageSize=101', /^Invalid page size:/],
     ['contactSlug=x&pageSize=abc', /^Invalid page size:/],
+    ['contactSlug=x&term=', /^Invalid term:/],
+    ['contactSlug=x&term=2018-2022', /^Invalid term:/],
     ['page=1', /contact slug/],
     ['contactSlug=', /contact slug/],
   ])('returns 422 for %s', async (query, message) => {

@@ -8,6 +8,7 @@ import { DB } from '@/database/allDbTypes';
 import { Page } from '@/components/ui/page';
 import { getCachedDecisionBodies } from '@/logic/decisionBodies';
 import { getCurrentTermId } from '@/logic/councilTerm';
+import { defaultVoteTerm, parseVoteTerm } from '@/logic/voteTerm';
 
 type ParamsType = {
   contactSlug: string;
@@ -88,10 +89,12 @@ export async function generateMetadata(props: {
   };
 }
 export default async function CouncillorVotePage(props: {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; term?: string }>;
   params: Promise<ParamsType>;
 }) {
-  const currentPage = parseInt((await props.searchParams).page || '1', 10);
+  const searchParams = await props.searchParams;
+  const currentPage = parseInt(searchParams.page || '1', 10);
+  const term = parseVoteTerm(searchParams.term ?? null) ?? defaultVoteTerm;
   const { contactSlug } = await props.params;
 
   const db = createDB();
@@ -129,6 +132,7 @@ export default async function CouncillorVotePage(props: {
       <CouncillorVoteContent
         currentPage={currentPage}
         contactSlug={contactSlug}
+        term={term}
       />
     </Page>
   );
