@@ -25,12 +25,15 @@ export async function GET(request: NextRequest) {
 
   const page = parseNumberParam(searchParams, 'page') ?? 0;
   if (Number.isNaN(page) || page < 0) {
-    return Response.json({ error: `Invalid page: ${page} ` }, { status: 422 });
+    return Response.json(
+      { error: `Invalid page: ${searchParams.get('page')} ` },
+      { status: 422 },
+    );
   }
   const pageSize = parseNumberParam(searchParams, 'pageSize') ?? 10;
   if (Number.isNaN(pageSize) || pageSize < 1 || pageSize > 100) {
     return Response.json(
-      { error: `Invalid page size: ${pageSize} ` },
+      { error: `Invalid page size: ${searchParams.get('pageSize')} ` },
       { status: 422 },
     );
   }
@@ -50,13 +53,13 @@ export async function GET(request: NextRequest) {
     );
   }
   const decisionBodyIdStrings =
-    searchParams.get('decisionBodyIds')?.split(',') ?? [];
+    searchParams.get('decisionBodyIds')?.split(',').filter(Boolean) ?? [];
   const decisionBodyIds = [];
   for (const idString of decisionBodyIdStrings) {
-    const decisionBodyId = parseInt(idString);
+    const decisionBodyId = /^-?\d+$/.test(idString) ? parseInt(idString) : NaN;
     if (Number.isNaN(decisionBodyId)) {
       return Response.json(
-        { error: `Invalid decision body: ${decisionBodyId} ` },
+        { error: `Invalid decision body: ${idString} ` },
         { status: 422 },
       );
     }
@@ -70,7 +73,7 @@ export async function GET(request: NextRequest) {
     );
   }
   const textQuery = searchParams.get('textQuery') ?? '';
-  const tags = searchParams.get('tags')?.split(',') ?? [];
+  const tags = searchParams.get('tags')?.split(',').filter(Boolean) ?? [];
   const knownTags = tags.filter(isTag);
   const unknownTags = tags.filter((tag) => !isTag(tag));
   if (unknownTags.length > 0) {
