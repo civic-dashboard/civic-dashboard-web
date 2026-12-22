@@ -67,10 +67,15 @@ export class RepopulateRawContactsAndVotes {
 
   private async repopulateRawContacts() {
     const contactsPackage = await this.openDataClient.showPackage('contacts');
-    await this.deleteAllRawContacts();
     const contactsResources = contactsPackage.result.resources.filter(
       isCompleteCsvResource,
     );
+    if (contactsResources.length === 0) {
+      throw new Error('No suitable contacts resources found', {
+        cause: contactsPackage.result.resources,
+      });
+    }
+    await this.deleteAllRawContacts();
     // TODO: Adjust this based on constraints or add logic to determine batch size dynamically
     const batchSize = 4;
     await processInBatches(contactsResources, batchSize, async (resource) => {
