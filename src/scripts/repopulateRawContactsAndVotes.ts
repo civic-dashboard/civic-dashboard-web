@@ -11,7 +11,7 @@ import { formatVoteCsvStream } from '@/database/pipelines/rawVoteCsvParser';
 import { extractTermFromText } from '@/database/pipelines/textParseUtils';
 import { Kysely, Transaction, sql } from 'kysely';
 
-class RepopulateRawContactsAndVotes {
+export class RepopulateRawContactsAndVotes {
   private static BATCH_SIZE = 2_500;
   // The 2018-2022 CSV is missing most Date/Time values, and prod has no TMMIS
   // agenda item data before this term, so votes start from this term.
@@ -190,5 +190,7 @@ async function processInBatches<T>(
   }
 }
 
-await RepopulateRawContactsAndVotes.run(createDB());
-process.exit(0);
+if (import.meta.main) {
+  await RepopulateRawContactsAndVotes.run(createDB());
+  process.exit(0);
+}
