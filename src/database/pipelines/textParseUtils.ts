@@ -57,9 +57,9 @@ export function extractDataFromTitle(agendaItemTitle: string) {
   return {
     title: firstPart.trim(),
     movedBy: getCleanCouncillorSlug(movedByRaw),
-    secondedBy: secondedByRaw
-      .split(',')
-      .map((chunk) => getCleanCouncillorSlug(chunk)),
+    secondedBy:
+      secondedByRaw?.split(',').map((chunk) => getCleanCouncillorSlug(chunk)) ??
+      null,
   };
 }
 
