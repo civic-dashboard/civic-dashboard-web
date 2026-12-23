@@ -11,7 +11,7 @@ import { formatVoteCsvStream } from '@/database/pipelines/rawVoteCsvParser';
 import { extractTermFromText } from '@/database/pipelines/textParseUtils';
 import { Kysely, Transaction, sql } from 'kysely';
 
-class RepopulateRawContactsAndVotes {
+export class RepopulateRawContactsAndVotes {
   private static BATCH_SIZE = 2_500;
   // The 2018-2022 CSV is missing most Date/Time values, and prod has no TMMIS
   // agenda item data before this term, so votes start from this term.
@@ -67,10 +67,15 @@ class RepopulateRawContactsAndVotes {
 
   private async repopulateRawContacts() {
     const contactsPackage = await this.openDataClient.showPackage('contacts');
-    await this.deleteAllRawContacts();
     const contactsResources = contactsPackage.result.resources.filter(
       isCompleteCsvResource,
     );
+    if (contactsResources.length === 0) {
+      throw new Error('No suitable contacts resources found', {
+        cause: contactsPackage.result.resources,
+      });
+    }
+    await this.deleteAllRawContacts();
     // TODO: Adjust this based on constraints or add logic to determine batch size dynamically
     const batchSize = 4;
     await processInBatches(contactsResources, batchSize, async (resource) => {
@@ -190,5 +195,7 @@ async function processInBatches<T>(
   }
 }
 
-await RepopulateRawContactsAndVotes.run(createDB());
-process.exit(0);
+if (import.meta.main) {
+  await RepopulateRawContactsAndVotes.run(createDB());
+  process.exit(0);
+}
