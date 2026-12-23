@@ -31,14 +31,16 @@ updates:
       kysely:
         patterns:
           - "kysely*"
-
-  # Enable version updates for Docker
-  - package-ecosystem: "docker"
-    # Look for a `Dockerfile` in the `root` directory
-    directory: "/"
-    # Check for updates once a week
-    schedule:
-      interval: "weekly"
+      # An update joins the first group it matches, so keep this one last.
+      # Major updates outside the groups above still get their own PR.
+      minor:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "next"
+          - "@opennextjs/cloudflare"
+        update-types:
+          - "minor"
 
   # Enable version updates for GitHub Actions
   - package-ecosystem: "github-actions"
@@ -47,3 +49,7 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      actions:
+        patterns:
+          - "*"
