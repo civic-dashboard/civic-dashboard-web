@@ -478,12 +478,25 @@ export const searchAgendaItems = async (
   };
 };
 
-export const getSubscribersToNotify = async (db: Kysely<DB>) => {
+export const getPendingConsiderationIds = async (db: Kysely<DB>) => {
+  const rows = await db
+    .selectFrom('RawAgendaItemConsiderations')
+    .select('id')
+    .where('notificationSent', '=', false)
+    .execute();
+  return rows.map(({ id }) => id);
+};
+
+export const getSubscribersToNotify = async (
+  db: Kysely<DB>,
+  considerationIds: string[],
+) => {
   const rawResults = await db
     .with('newConsiderations', (db) =>
       db
         .selectFrom('RawAgendaItemConsiderations')
         .selectAll()
+        .where('id', '=', sql<string>`ANY(${considerationIds}::UUID[])`)
         .where('notificationSent', '=', false),
     )
     .selectFrom('newConsiderations')
@@ -549,9 +562,13 @@ export const getSubscribersToNotify = async (db: Kysely<DB>) => {
   return rawResults.map(cleanAgendaItem);
 };
 
-export const setAgendaItemsToNotified = async (db: Kysely<DB>) => {
+export const setAgendaItemsToNotified = async (
+  db: Kysely<DB>,
+  considerationIds: string[],
+) => {
   await db
     .updateTable('RawAgendaItemConsiderations')
+    .where('id', '=', sql<string>`ANY(${considerationIds}::UUID[])`)
     .where('notificationSent', '=', false)
     .set('notificationSent', true)
     .execute();
