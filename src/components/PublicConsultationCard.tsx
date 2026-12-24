@@ -26,7 +26,7 @@ export function PublicConsultationCard({ event }: { event: EventData }) {
 
   let cta: string | undefined;
   if (timeInfo) cta = timeInfo;
-  if (locations[0].displayAddress?.startsWith('<a'))
+  if (locations[0]?.displayAddress?.startsWith('<a'))
     cta = locations[0].displayAddress;
 
   return (
@@ -48,7 +48,7 @@ export function PublicConsultationCard({ event }: { event: EventData }) {
         </p>
       </div>
 
-      {locations[0].locationName !== 'Online' && (
+      {locations[0] && locations[0].locationName !== 'Online' && (
         <div className="mt-4">
           <h3 className="text-lg   font-semibold">Location</h3>
           {locations.map(
