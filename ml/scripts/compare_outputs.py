@@ -10,6 +10,7 @@ Usage:
 import argparse
 import csv
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -56,7 +57,19 @@ def load_csv(path: str, category_names: list[str]) -> dict[str, dict]:
     return rows_by_subject
 
 def compare(csv_a: str, csv_b: str, categories_path: str, tol: float) -> int:
-    """Run the comparison. Returns the number of inconsistencies found."""
+    """Run the comparison. Returns the number of inconsistencies found.
+
+    >>> from tempfile import TemporaryDirectory
+    >>> from contextlib import redirect_stdout
+    >>> with TemporaryDirectory() as folder, redirect_stdout(None):
+    ...     a, b, categories = (Path(folder) / name for name in ("a.csv", "b.csv", "categories.json"))
+    ...     _ = categories.write_text('[{"name":"Housing"}]')
+    ...     _ = a.write_text("subject_term,Housing\\nbus,0.30")
+    ...     _ = b.write_text("subject_term,Housing\\nbus,NaN")
+    ...     violations = compare(a, b, categories, 0.01)
+    >>> violations
+    1
+    """
     category_names = load_category_names(categories_path)
     data_a = load_csv(csv_a, category_names)
     data_b = load_csv(csv_b, category_names)
@@ -91,7 +104,7 @@ def compare(csv_a: str, csv_b: str, categories_path: str, tol: float) -> int:
             if val_a is None or val_b is None:
                 continue
             diff = abs(val_a - val_b)
-            if diff > tol:
+            if not math.isfinite(val_a) or not math.isfinite(val_b) or diff > tol:
                 category_violations.append((subject, name, val_a, val_b, diff))
         # 2. max_val comparison
         if row_a["max_val"] is not None and row_b["max_val"] is not None:
