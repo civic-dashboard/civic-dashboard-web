@@ -10,13 +10,11 @@ import {
   getSearchFiltersDescription,
 } from '@/logic/search';
 import { allTags } from '@/constants/tags';
-import { createDB } from '@/database/kyselyDb';
-import { getDecisionBodies } from '@/database/queries/decisionBodies';
 import { DecisionBody } from '@/api/decisionBody';
 
 type Args = {
   to: string | string[];
-  props: Omit<SubscriptionUpdateEmailProps, 'decisionBodies'>;
+  props: SubscriptionUpdateEmailProps;
   idempotencyKey?: string;
 };
 
@@ -54,14 +52,11 @@ export async function sendSubscriptionUpdateEmail({
   props,
   idempotencyKey,
 }: Args) {
-  const decisionBodies = await getDecisionBodies(createDB());
   return await sendEmail({
     from: 'Civic Dashboard <alerts@civicdashboard.ca>',
-    subject: getSubject(props.filters, decisionBodies),
+    subject: getSubject(props.filters, props.decisionBodies),
     to,
     idempotencyKey,
-    react: (
-      <SubscriptionUpdateEmail {...props} decisionBodies={decisionBodies} />
-    ),
+    react: <SubscriptionUpdateEmail {...props} />,
   });
 }

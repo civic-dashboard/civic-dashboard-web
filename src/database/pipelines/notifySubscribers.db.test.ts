@@ -57,6 +57,11 @@ describe('notifySubscribers', () => {
 
     await notifySubscribers(db);
 
+    const decisionBodies = sendEmail.mock.calls[0][0].props.decisionBodies;
+    expect(decisionBodies).toBeDefined();
+    expect(sendEmail.mock.calls[1][0].props.decisionBodies).toBe(
+      decisionBodies,
+    );
     expect(
       sentTo().sort((a, b) => String(a.to).localeCompare(String(b.to))),
     ).toEqual([
