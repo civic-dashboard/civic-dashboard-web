@@ -17,7 +17,7 @@ export function PostalCodeSearch({
   const [error, setError] = useState<string | null>(null);
 
   const fetchWards = useCallback(
-    async (pc: string) => {
+    async (pc: string, signal: AbortSignal) => {
       const cleaned = pc.trim().replace(/\s+/g, '').toLowerCase();
       if (cleaned.length < 5) {
         onWardsFound([]);
@@ -30,12 +30,14 @@ export function PostalCodeSearch({
       try {
         const response = await fetch(
           `/api/postal-code-wards?postalCode=${encodeURIComponent(cleaned)}`,
+          { signal },
         );
         if (!response.ok) throw new Error('Failed to fetch');
         const data = (await response.json()) as {
           error?: string;
           wardIds?: string[];
         };
+        if (signal.aborted) return;
         if (data.error) throw new Error(data.error);
 
         const wardIds = data.wardIds || [];
@@ -45,11 +47,12 @@ export function PostalCodeSearch({
           setError('No Toronto wards found for this postal code.');
         }
       } catch (err) {
+        if (signal.aborted) return;
         console.error(err);
         setError('Failed to lookup postal code');
         onWardsFound([]);
       } finally {
-        setIsLoading(false);
+        if (!signal.aborted) setIsLoading(false);
       }
     },
     [onWardsFound],
@@ -61,13 +64,17 @@ export function PostalCodeSearch({
   );
 
   useEffect(() => {
+    const controller = new AbortController();
     const cleaned = postalCode.trim().replace(/\s+/g, '');
     if (cleaned.length >= 5) {
-      debouncedFetchWards.debounced(cleaned);
+      debouncedFetchWards.debounced(cleaned, controller.signal);
     } else {
       debouncedFetchWards.cancel();
     }
-    return debouncedFetchWards.cancel;
+    return () => {
+      debouncedFetchWards.cancel();
+      controller.abort();
+    };
   }, [postalCode, debouncedFetchWards, onWardsFound]);
 
   return (
@@ -83,6 +90,7 @@ export function PostalCodeSearch({
             value={postalCode}
             onChange={(e) => {
               setPostalCode(e.target.value);
+              setIsLoading(false);
               onInputChange?.(e.target.value);
             }}
             placeholder="M2N 7H5"
