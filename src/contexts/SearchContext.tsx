@@ -80,7 +80,7 @@ export function SearchProvider({ children }: Props) {
 
   const getNextPage = useCallback(() => {
     if (!isLoading && hasMoreSearchResults) {
-      setCurrentPage((prev) => prev + 1);
+      setCurrentPage((searchResultsRef.current?.page ?? 0) + 1);
     }
   }, [isLoading, hasMoreSearchResults]);
 
@@ -123,6 +123,9 @@ export function SearchProvider({ children }: Props) {
       const lastItemCount = (response.page + 1) * response.pageSize;
       setHasMoreSearchResults(lastItemCount < response.totalCount);
     } catch (error) {
+      if (!isNewSearch && !controller.signal.aborted) {
+        setCurrentPage(0);
+      }
       if (error instanceof Error) {
         if (error.name !== 'AbortError') {
           console.error(error.message);
