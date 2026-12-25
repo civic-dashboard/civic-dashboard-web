@@ -124,6 +124,16 @@ export class RepopulateRawContactsAndVotes {
         cause: votesPackage.result.resources,
       });
     }
+    const availableTerms = voteResources.map(({ term }) => term);
+    const missing = await this.trx
+      .selectFrom('RawVotes')
+      .select('term')
+      .where('term', 'not in', availableTerms)
+      .limit(1)
+      .executeTakeFirst();
+    if (missing) {
+      throw new Error(`Missing voting resource for term ${missing.term}`);
+    }
     await this.deleteAllRawVotes();
     for (const resource of voteResources) {
       console.log(`Processing votes for term ${resource.term}`);
