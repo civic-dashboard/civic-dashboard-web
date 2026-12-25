@@ -14,11 +14,11 @@ import {
 import { TagEnum } from '@/constants/tags';
 
 // Sends happen inside one transaction, so a failed send rolls back the whole
-// run. The key lets a same-day rerun skip subscribers Resend already emailed.
+// run. The key lets a same-day rerun skip identical updates already sent.
 // Resend keeps keys for 24 hours, so it won't stop a repeat on the next night.
-// The email is hashed to stay under Resend's 256-character key limit.
-const subscriptionUpdateKey = (runDate: string, email: string) =>
-  `subscription-update/${runDate}/${createHash('sha256').update(email).digest('hex')}`;
+// Hash the email and updates to stay under Resend's 256-character key limit.
+const subscriptionUpdateKey = (runDate: string, email: string, items: string) =>
+  `subscription-update/${runDate}/${createHash('sha256').update(email).update(items).digest('hex')}`;
 
 export const notifySubscribers = async (db: Kysely<DB>) => {
   const runDate = new Date().toISOString().slice(0, 10);
@@ -71,6 +71,7 @@ export const notifySubscribers = async (db: Kysely<DB>) => {
         idempotencyKey: subscriptionUpdateKey(
           runDate,
           subscriberUpdates[0].email,
+          JSON.stringify(subscriberUpdates),
         ),
       });
 
