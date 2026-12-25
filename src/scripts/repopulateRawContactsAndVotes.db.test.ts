@@ -49,3 +49,28 @@ it.each([
     expect(await directory.execute()).toEqual(expected);
   },
 );
+
+it('keeps the directory when the current contacts CSV has only headers', async () => {
+  const db = createDB();
+  const contact = rawContact({ term: '2026-2030' });
+  await insertVotesAndContacts(db, { contacts: [contact], votes: [] });
+  vi.spyOn(OpenDataClient.prototype, 'showPackage').mockResolvedValue({
+    result: {
+      last_refreshed: '',
+      resources: [{ ...resource, name: 'Contacts 2026-2030' }],
+    },
+  });
+  vi.spyOn(OpenDataClient.prototype, 'fetchDataset').mockResolvedValue(
+    Readable.from([
+      '_id,Email,Website,Locality,Province,Phone,District name,District ID,Primary role,First name,Last name,Photo URL,Address line 1,Address line 2,Postal code,Personal Website,Fax\n',
+    ]),
+  );
+
+  await expect
+    .soft(RepopulateRawContactsAndVotes.run(db))
+    .rejects.toThrow('No usable contacts in CSV');
+  const directory = db.selectFrom('CouncilMembers').select('contactSlug');
+  expect(await directory.execute()).toEqual([
+    { contactSlug: contact.contactSlug },
+  ]);
+});

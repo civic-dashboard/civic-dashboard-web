@@ -139,12 +139,15 @@ export class RepopulateRawContactsAndVotes {
   private async bulkInsertRawContacts(
     rowStream: AsyncIterable<InsertRawContact>,
   ) {
+    let hasContacts = false;
     for await (const batch of asBatches(
       rowStream,
       RepopulateRawContactsAndVotes.BATCH_SIZE,
     )) {
       await this.trx.insertInto('RawContacts').values(batch).execute();
+      hasContacts = true;
     }
+    if (!hasContacts) throw new Error('No usable contacts in CSV');
   }
 
   private async bulkInsertRawVotes(rowStream: AsyncIterable<InsertRawVote>) {
