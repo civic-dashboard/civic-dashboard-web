@@ -7,6 +7,24 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 afterEach(() => vi.restoreAllMocks());
 
+it('keeps the latest email for each returning councillor', async () => {
+  const db = createDB();
+  const current = Array.from({ length: 26 }, (_, i) => ({
+    contactSlug: `person-${i}`,
+    email: `current-${i}@example.org`,
+  }));
+  const contacts = current.flatMap(({ contactSlug, email }) => [
+    rawContact({ contactSlug, term: '2018-2022', email: 'old@example.org' }),
+    rawContact({ contactSlug, term: '2022-2026', email }),
+  ]);
+  await insertVotesAndContacts(db, { contacts, votes: [] });
+  const rows = await db
+    .selectFrom('Contacts')
+    .select(['contactSlug', 'email'])
+    .execute();
+  expect(rows).toEqual(expect.arrayContaining(current));
+});
+
 const resource = {
   id: 'votes',
   name: 'Votes 2022-2026',
