@@ -129,9 +129,11 @@ export const VotingRecord = ({ motions }: VotingRecordProps) => {
 const MotionCard = ({ motion }: { motion: MotionWithVotes }) => {
   const [isExpanded, setIsExpanded] = useState(false);
 
-  const absentVotes = motion.votes.filter(
-    (v) => v.value.toLowerCase() === 'absent',
-  );
+  const countVotes = (value: string) =>
+    motion.votes.filter((vote) => vote.value.toLowerCase() === value).length;
+  const countsDiffer =
+    countVotes('yes') !== motion.yesVotes ||
+    countVotes('no') !== motion.noVotes;
 
   return (
     <div className="border rounded-lg overflow-hidden bg-white dark:bg-neutral-800 shadow-sm border-neutral-200 dark:border-neutral-700">
@@ -190,9 +192,15 @@ const MotionCard = ({ motion }: { motion: MotionWithVotes }) => {
               className="w-4 h-4 text-gray-400"
               aria-hidden="true"
             />
-            <span className="font-semibold">{absentVotes.length} Absent</span>
+            <span className="font-semibold">{countVotes('absent')} Absent</span>
           </div>
         </div>
+
+        {countsDiffer && (
+          <p className="mb-4 text-sm text-neutral-600 dark:text-neutral-400">
+            Individual votes are not available for all members.
+          </p>
+        )}
 
         <Button
           variant="ghost"
