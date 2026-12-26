@@ -100,6 +100,9 @@ describe('notifySubscribers', () => {
       { to: 'ada@example.com', references: ['2026.CC1.1'] },
       { to: 'ada@example.com', references: ['2026.CC1.2'] },
     ]);
+    expect(sendEmail.mock.calls[1][0].idempotencyKey).not.toBe(
+      sendEmail.mock.calls[0][0].idempotencyKey,
+    );
     expect(await notificationSent()).toEqual([true, true]);
   });
 
