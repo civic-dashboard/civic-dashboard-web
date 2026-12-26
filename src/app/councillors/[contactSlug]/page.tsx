@@ -1,6 +1,7 @@
 import { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { createDB } from '@/database/kyselyDb';
+import { getFormerCouncilMember } from '@/database/queries/councillors';
 import CouncillorBio from '@/app/councillors/[contactSlug]/components/CouncillorBio';
 import CouncillorVoteContent from '@/app/councillors/[contactSlug]/components/CouncillorVoteContent';
 import { Kysely } from 'kysely';
@@ -74,14 +75,31 @@ async function getCouncillorOrMayor(db: Kysely<DB>, contactSlug: string) {
   return undefined;
 }
 
+// Agenda items link every voter here, including people who have left council,
+// so send them to the page for the last term they served.
+async function redirectFormerMemberOrNotFound(
+  db: Kysely<DB>,
+  contactSlug: string,
+  page: number,
+): Promise<never> {
+  const former = await getFormerCouncilMember(db, contactSlug);
+  if (former) {
+    const query = page > 1 ? `?page=${page}` : '';
+    redirect(`/councillors/terms/${former.lastTerm}/${contactSlug}${query}`);
+  }
+  notFound();
+}
+
 export async function generateMetadata(props: {
+  searchParams: Promise<{ page?: string }>;
   params: Promise<ParamsType>;
 }): Promise<Metadata> {
   const params = await props.params;
   const db = createDB();
   const contact = await getCouncillorOrMayor(db, params.contactSlug);
   if (!contact) {
-    notFound();
+    const page = parseInt((await props.searchParams).page || '1', 10);
+    return redirectFormerMemberOrNotFound(db, params.contactSlug, page);
   }
   return {
     title: `Voting record for ${contact.contactName} – Civic Dashboard`,
@@ -100,7 +118,7 @@ export default async function CouncillorVotePage(props: {
     getCachedDecisionBodies(),
   ]);
   if (!contact) {
-    notFound();
+    return redirectFormerMemberOrNotFound(db, contactSlug, currentPage);
   }
 
   const currentTermId = getCurrentTermId(decisionBodies);
