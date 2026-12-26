@@ -37,6 +37,17 @@ it('keeps the seconder when no comma comes before "Seconded By"', () => {
   });
 });
 
+it('keeps the seconder when no space follows the comma', () => {
+  const result = extractDataFromTitle(
+    'Transit service - By Councillor Jane Doe,seconded by Councillor Alex Lee',
+  );
+  expect(result).toEqual({
+    title: 'Transit service',
+    movedBy: 'jane-doe',
+    secondedBy: ['alex-lee'],
+  });
+});
+
 it('keeps the full title when nobody is named', () => {
   const result = extractDataFromTitle('Transit service - Weekend routes');
   expect(result).toEqual({
