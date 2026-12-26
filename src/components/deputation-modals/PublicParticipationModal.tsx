@@ -41,6 +41,7 @@ export function PublicParticipationModal({
       month: 'long',
       day: 'numeric',
       year: 'numeric',
+      timeZone: 'America/Toronto',
     },
   );
 
