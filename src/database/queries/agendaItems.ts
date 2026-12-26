@@ -268,7 +268,7 @@ export const getAgendaItemByReference = async (
 
 export type VoteWithContact = {
   contactName: string;
-  contactSlug: string;
+  contactSlug: string | null;
   photoUrl: string | null;
   value: string;
 };
@@ -318,16 +318,28 @@ export const getMotionsWithVotesByReference = async (
 
   const allVotes = await db
     .selectFrom('Votes')
-    .innerJoin('Contacts', 'Contacts.contactSlug', 'Votes.contactSlug')
-    .select([
+    .leftJoin('Contacts', 'Contacts.contactSlug', 'Votes.contactSlug')
+    .select((eb) => [
       'Votes.motionId',
-      'Contacts.contactName',
+      eb.fn
+        .coalesce(
+          'Contacts.contactName',
+          eb
+            .selectFrom('RawVotes')
+            .select('contactName')
+            .whereRef('agendaItemNumber', '=', 'Votes.agendaItemNumber')
+            .whereRef('motionId', '=', 'Votes.motionId')
+            .whereRef('contactSlug', '=', 'Votes.contactSlug')
+            .limit(1),
+          'Votes.contactSlug',
+        )
+        .as('contactName'),
       'Contacts.contactSlug',
       'Contacts.photoUrl',
       'Votes.value',
     ])
     .where('Votes.agendaItemNumber', '=', reference)
-    .orderBy('Contacts.contactName', 'asc')
+    .orderBy('contactName', 'asc')
     .execute();
 
   return motions.map((motion) => ({

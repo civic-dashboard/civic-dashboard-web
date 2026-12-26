@@ -421,6 +421,27 @@ describe('getMotionsWithVotesByReference', () => {
       }),
     );
 
+  it('keeps a vote and voter name when the profile is missing', async () => {
+    const result = 'Carried, 2-0';
+    await insertVotesAndContacts(db, {
+      contacts: [rawContact()],
+      votes: [
+        rawVote({ result }),
+        rawVote({ result, contactName: 'Grace Hopper', contactSlug: 'grace' }),
+      ],
+    });
+
+    const [motion] = await getMotionsWithVotesByReference(db, '2026.CC1.1');
+    expect(motion).toMatchObject({
+      yesVotes: 2,
+      noVotes: 0,
+      votes: [
+        { contactSlug: 'ada-lovelace', value: 'Yes' },
+        { contactName: 'Grace Hopper', contactSlug: null, value: 'Yes' },
+      ],
+    });
+  });
+
   it('returns each motion, newest first, with its votes sorted by name', async () => {
     await insertVotesAndContacts(db, {
       contacts,

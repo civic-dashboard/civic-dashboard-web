@@ -129,8 +129,6 @@ export const VotingRecord = ({ motions }: VotingRecordProps) => {
 const MotionCard = ({ motion }: { motion: MotionWithVotes }) => {
   const [isExpanded, setIsExpanded] = useState(false);
 
-  const yesVotes = motion.votes.filter((v) => v.value.toLowerCase() === 'yes');
-  const noVotes = motion.votes.filter((v) => v.value.toLowerCase() === 'no');
   const absentVotes = motion.votes.filter(
     (v) => v.value.toLowerCase() === 'absent',
   );
@@ -178,14 +176,14 @@ const MotionCard = ({ motion }: { motion: MotionWithVotes }) => {
               className="w-4 h-4 text-green-600"
               aria-hidden="true"
             />
-            <span className="font-semibold">{yesVotes.length} Yes</span>
+            <span className="font-semibold">{motion.yesVotes} Yes</span>
           </div>
           <div className="flex items-center gap-2">
             <ThumbsDownIcon
               className="w-4 h-4 text-red-600"
               aria-hidden="true"
             />
-            <span className="font-semibold">{noVotes.length} No</span>
+            <span className="font-semibold">{motion.noVotes} No</span>
           </div>
           <div className="flex items-center gap-2">
             <CircleMinusIcon
@@ -215,19 +213,31 @@ const MotionCard = ({ motion }: { motion: MotionWithVotes }) => {
         {isExpanded && (
           <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {motion.votes.map((vote, voteIdx) => (
-              <Link
+              <div
                 key={`${vote.contactSlug}-${voteIdx}`}
-                href={`/councillors/${vote.contactSlug}`}
-                className="flex items-center gap-3 p-2 rounded-md hover:bg-gray-50 dark:hover:bg-neutral-700 border border-transparent hover:border-gray-200 dark:hover:border-neutral-600 transition-colors"
+                className={cn(
+                  'relative flex items-center gap-3 p-2 rounded-md border border-transparent',
+                  vote.contactSlug &&
+                    'hover:bg-gray-50 dark:hover:bg-neutral-700 hover:border-gray-200 dark:hover:border-neutral-600 transition-colors',
+                )}
               >
                 <Avatar size={32} src={vote.photoUrl} alt={vote.contactName} />
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-medium truncate text-neutral-900 dark:text-neutral-100">
-                    {vote.contactName}
+                    {vote.contactSlug ? (
+                      <Link
+                        href={`/councillors/${vote.contactSlug}`}
+                        className="after:absolute after:inset-0"
+                      >
+                        {vote.contactName}
+                      </Link>
+                    ) : (
+                      vote.contactName
+                    )}
                   </div>
                 </div>
                 <VoteIcon value={vote.value} />
-              </Link>
+              </div>
             ))}
           </div>
         )}
