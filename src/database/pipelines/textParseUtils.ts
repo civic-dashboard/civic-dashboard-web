@@ -53,13 +53,13 @@ export function extractDataFromTitle(agendaItemTitle: string) {
       secondedBy: null,
     };
   }
-  const [movedByRaw, secondedByRaw] = byLine.split(/, seconded by/i);
+  const [movedByRaw, secondedByRaw] = byLine.split(/,?\s+seconded by\b/i);
   return {
     title: firstPart.trim(),
     movedBy: getCleanCouncillorSlug(movedByRaw),
-    secondedBy: secondedByRaw
-      .split(',')
-      .map((chunk) => getCleanCouncillorSlug(chunk)),
+    secondedBy:
+      secondedByRaw?.split(',').map((chunk) => getCleanCouncillorSlug(chunk)) ??
+      null,
   };
 }
 
