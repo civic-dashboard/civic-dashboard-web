@@ -148,12 +148,15 @@ export class RepopulateRawContactsAndVotes {
   }
 
   private async bulkInsertRawVotes(rowStream: AsyncIterable<InsertRawVote>) {
+    let insertedVotes = false;
     for await (const batch of asBatches(
       rowStream,
       RepopulateRawContactsAndVotes.BATCH_SIZE,
     )) {
       await this.trx.insertInto('RawVotes').values(batch).execute();
+      insertedVotes = true;
     }
+    if (!insertedVotes) throw new Error('No votes found in CSV');
   }
 
   private async deleteAllRawContacts() {
