@@ -13,7 +13,7 @@ export const allTags = {
   housing: {
     displayName: 'housing',
     searchQuery:
-      'housing OR renoviction OR rent control OR "public housing" OR "vacant homes tax" OR "property tax"',
+      'housing OR renoviction OR "rent control" OR "public housing" OR "vacant homes tax" OR "property tax"',
   },
   bikes: {
     displayName: 'bikes',
