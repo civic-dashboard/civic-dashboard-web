@@ -143,6 +143,7 @@ async function* processRowsInBatches<T>(
     batch.push(item);
     if (batch.length >= batchSize) {
       yield* processBatch();
+      batch.length = 0;
     }
   }
 
