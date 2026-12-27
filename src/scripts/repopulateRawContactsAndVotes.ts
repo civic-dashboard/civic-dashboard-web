@@ -124,15 +124,26 @@ export class RepopulateRawContactsAndVotes {
         cause: votesPackage.result.resources,
       });
     }
+    const termsWithVotes = await this.trx
+      .selectFrom('RawVotes')
+      .select('term')
+      .distinct()
+      .execute();
     await this.deleteAllRawVotes();
     for (const resource of voteResources) {
       console.log(`Processing votes for term ${resource.term}`);
       const requestStream = await this.openDataClient.fetchDataset(
         resource.url,
       );
-      await this.bulkInsertRawVotes(
+      const insertedVotes = await this.bulkInsertRawVotes(
         formatVoteCsvStream(resource.term, requestStream),
       );
+      if (
+        !insertedVotes &&
+        termsWithVotes.some(({ term }) => term === resource.term)
+      ) {
+        throw new Error(`No votes found in CSV for term ${resource.term}`);
+      }
     }
   }
 
@@ -156,7 +167,7 @@ export class RepopulateRawContactsAndVotes {
       await this.trx.insertInto('RawVotes').values(batch).execute();
       insertedVotes = true;
     }
-    if (!insertedVotes) throw new Error('No votes found in CSV');
+    return insertedVotes;
   }
 
   private async deleteAllRawContacts() {
