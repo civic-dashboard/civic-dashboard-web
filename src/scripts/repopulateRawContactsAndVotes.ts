@@ -124,7 +124,20 @@ export class RepopulateRawContactsAndVotes {
         cause: votesPackage.result.resources,
       });
     }
-    await this.deleteAllRawVotes();
+    const availableTerms = voteResources.map(({ term }) => term);
+    const missingTerms = await this.trx
+      .selectFrom('RawVotes')
+      .select('term')
+      .where('term', 'not in', availableTerms)
+      .distinct()
+      .execute();
+    for (const { term } of missingTerms) {
+      console.error(`Missing voting resource for term ${term}`);
+    }
+    await this.trx
+      .deleteFrom('RawVotes')
+      .where('term', 'in', availableTerms)
+      .execute();
     for (const resource of voteResources) {
       console.log(`Processing votes for term ${resource.term}`);
       const requestStream = await this.openDataClient.fetchDataset(
@@ -158,10 +171,6 @@ export class RepopulateRawContactsAndVotes {
 
   private async deleteAllRawContacts() {
     await sql`TRUNCATE "RawContacts";`.execute(this.trx);
-  }
-
-  private async deleteAllRawVotes() {
-    await sql`TRUNCATE "RawVotes";`.execute(this.trx);
   }
 }
 
