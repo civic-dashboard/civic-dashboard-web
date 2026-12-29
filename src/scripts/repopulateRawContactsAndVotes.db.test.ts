@@ -15,14 +15,11 @@ const resource = {
   is_preview: false,
 };
 
-const contactsHeader =
-  '_id,Email,Website,Locality,Province,Phone,District name,District ID,Primary role,First name,Last name,Photo URL,Address line 1,Address line 2,Postal code,Personal Website,Fax\n';
 const votesHeader =
   '_id,Term,Committee,Vote,Result,First Name,Last Name,Date/Time,Agenda Item #,Agenda Item Title,Motion Type,Vote Description\n';
-const voteRow =
+const votesCsv =
+  votesHeader +
   '1,2022-2026,City Council,Yes,"Carried, 20-5",Ada,Lovelace,2026-01-15 10:00 AM,2026.CC1.1,Agenda item,Adopt Item,Majority Required\n';
-const newTermVoteRow =
-  '1,2026-2030,City Council,No,"Lost, 5-20",Grace,Hopper,2027-01-15 10:00 AM,2027.CC1.1,New item,Adopt Item,Majority Required\n';
 
 it.each([
   { feed: 'empty', resources: [] },
@@ -46,7 +43,7 @@ it.each([
       }),
     );
     vi.spyOn(OpenDataClient.prototype, 'fetchDataset').mockResolvedValue(
-      Readable.from([votesHeader + voteRow]),
+      Readable.from([votesCsv]),
     );
 
     await expect
@@ -56,121 +53,158 @@ it.each([
   },
 );
 
-it('keeps existing votes when the votes CSV has only headers', async () => {
-  const db = createDB();
-  const vote = rawVote();
-  await db.insertInto('RawVotes').values(vote).execute();
-  vi.spyOn(OpenDataClient.prototype, 'showPackage').mockResolvedValue({
-    result: { last_refreshed: '', resources: [resource] },
-  });
-  vi.spyOn(OpenDataClient.prototype, 'fetchDataset')
-    .mockResolvedValueOnce(Readable.from([contactsHeader]))
-    .mockResolvedValueOnce(Readable.from([votesHeader]));
+const contactsHeader =
+  '_id,First name,Last name,Email,Primary role,District name,District ID,Photo URL,Website,Locality,Province,Phone,Address line 1,Address line 2,Postal code,Personal Website,Fax\n';
 
-  await expect
-    .soft(RepopulateRawContactsAndVotes.run(db))
-    .rejects.toThrow('No votes found in CSV');
-  expect(await db.selectFrom('RawVotes').select('motionId').execute()).toEqual([
-    { motionId: vote.motionId },
-  ]);
-});
-
-const newTerm = {
-  ...resource,
-  name: 'Votes 2026-2030',
-  url: 'https://example.test/new-votes.csv',
-};
-
-function mockTermFiles(rows: { '2022-2026'?: string; '2026-2030': string }) {
-  const votes =
-    rows['2022-2026'] === undefined ? [newTerm] : [newTerm, resource];
-  const contacts = {
+function mockImport({
+  newContactsCsv,
+  pastVotesCsv = votesCsv,
+  newVotesCsv,
+}: {
+  newContactsCsv?: string;
+  pastVotesCsv?: string;
+  newVotesCsv?: string;
+} = {}) {
+  const newVotes = {
+    ...resource,
+    name: 'Votes 2026-2030',
+    url: 'https://example.test/new-votes.csv',
+  };
+  const voteResources =
+    newVotesCsv === undefined ? [resource] : [newVotes, resource];
+  const newTerm = {
     ...resource,
     name: 'Contacts 2026-2030',
+    url: 'https://example.test/new-contacts.csv',
+  };
+  const contacts = {
+    ...resource,
+    name: 'Contacts 2022-2026',
     url: 'https://example.test/contacts.csv',
   };
+  const contactResources =
+    newContactsCsv === undefined ? [contacts] : [contacts, newTerm];
+  const contactsCsv =
+    contactsHeader +
+    '1,Ada,Lovelace,updated@example.test,Councillor,Etobicoke North,1,https://example.test/photo.jpg,,,,,,,,,\n';
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response());
   vi.spyOn(OpenDataClient.prototype, 'showPackage').mockImplementation(
     async (key) => ({
       result: {
         last_refreshed: '',
-        resources: key === 'contacts' ? [contacts] : votes,
+        resources: key === 'contacts' ? contactResources : voteResources,
       },
     }),
   );
-  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response());
-  return vi
-    .spyOn(OpenDataClient.prototype, 'fetchDataset')
-    .mockImplementation(async (url) => {
-      if (url === contacts.url) {
-        return Readable.from([
-          contactsHeader +
-            '1,grace@example.test,,Toronto,ON,,Etobicoke North,1,Councillor,Grace,Hopper,https://example.test/photo.jpg,,,,,\n',
-        ]);
-      }
-      if (url === newTerm.url)
-        return Readable.from([votesHeader + rows['2026-2030']]);
-      if (url === resource.url)
-        return Readable.from([votesHeader + rows['2022-2026']]);
+  vi.spyOn(OpenDataClient.prototype, 'fetchDataset').mockImplementation(
+    async (url) => {
+      if (url === newTerm.url) return Readable.from([newContactsCsv]);
+      if (url === newVotes.url) return Readable.from([newVotesCsv]);
+      if (url === resource.url) return Readable.from([pastVotesCsv]);
+      if (url === contacts.url) return Readable.from([contactsCsv]);
       throw new Error(`Unexpected dataset URL ${url}`);
-    });
+    },
+  );
 }
 
-it('imports contacts and past votes when a new term has only voting headers', async () => {
+it('keeps the directory when the current contacts CSV has only headers', async () => {
   const db = createDB();
-  await db
-    .insertInto('RawVotes')
-    .values(rawVote({ vote: 'No' }))
-    .execute();
-  const fetchDataset = mockTermFiles({ '2022-2026': voteRow, '2026-2030': '' });
+  const contact = rawContact({ term: '2026-2030' });
+  await insertVotesAndContacts(db, { contacts: [contact], votes: [] });
+  mockImport({ newContactsCsv: contactsHeader });
+
+  await expect
+    .soft(RepopulateRawContactsAndVotes.run(db))
+    .rejects.toThrow('No usable contacts in CSV for term 2026-2030');
+  const directory = db.selectFrom('CouncilMembers').select('contactSlug');
+  expect(await directory.execute()).toEqual([
+    { contactSlug: contact.contactSlug },
+  ]);
+});
+
+it.each([
+  { contents: 'only headers', rows: '' },
+  {
+    contents: 'only vacancies',
+    rows: '1,,,,Councillor,Etobicoke North,1,,,,,,,,,,\n',
+  },
+])(
+  'refreshes contacts and votes when a new term has $contents',
+  async ({ rows }) => {
+    const db = createDB();
+    await insertVotesAndContacts(db, {
+      contacts: [rawContact()],
+      votes: [rawVote({ vote: 'No' })],
+    });
+    mockImport({ newContactsCsv: contactsHeader + rows });
+
+    await RepopulateRawContactsAndVotes.run(db);
+
+    expect(
+      await db.selectFrom('RawContacts').select(['term', 'email']).execute(),
+    ).toEqual([{ term: '2022-2026', email: 'updated@example.test' }]);
+    expect(await db.selectFrom('RawVotes').select('vote').execute()).toEqual([
+      { vote: 'Yes' },
+    ]);
+  },
+);
+
+it('keeps votes for a missing term while refreshing contacts and available votes', async () => {
+  const db = createDB();
+  const missingVote = rawVote({ term: '2026-2030' });
+  await insertVotesAndContacts(db, {
+    contacts: [rawContact()],
+    votes: [rawVote({ vote: 'No' }), missingVote],
+  });
+  const storedVotes = db.selectFrom('RawVotes').selectAll();
+  const preservedVote = await storedVotes
+    .where('term', '=', missingVote.term)
+    .executeTakeFirstOrThrow();
+  mockImport();
+  const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
 
   await RepopulateRawContactsAndVotes.run(db);
 
-  expect(fetchDataset).toHaveBeenCalledWith(newTerm.url);
-  expect(
-    await db
-      .selectFrom('CouncilMembers')
-      .select(['term', 'contactSlug'])
-      .execute(),
-  ).toEqual([{ term: '2026-2030', contactSlug: 'grace-hopper' }]);
+  expect(logError).toHaveBeenCalledWith(
+    'Missing voting resource for term 2026-2030',
+  );
+  expect(await storedVotes.orderBy('term').execute()).toEqual([
+    expect.objectContaining({ term: '2022-2026', vote: 'Yes' }),
+    preservedVote,
+  ]);
+  expect(await db.selectFrom('RawContacts').select('email').execute()).toEqual([
+    { email: 'updated@example.test' },
+  ]);
+});
+
+it('refreshes contacts and past votes when a new term has only voting headers', async () => {
+  const db = createDB();
+  await insertVotesAndContacts(db, {
+    contacts: [rawContact()],
+    votes: [rawVote({ vote: 'No' })],
+  });
+  mockImport({ newVotesCsv: votesHeader });
+
+  await RepopulateRawContactsAndVotes.run(db);
+
+  expect(await db.selectFrom('RawContacts').select('email').execute()).toEqual([
+    { email: 'updated@example.test' },
+  ]);
   expect(
     await db.selectFrom('RawVotes').select(['term', 'vote']).execute(),
   ).toEqual([{ term: '2022-2026', vote: 'Yes' }]);
 });
 
-it('drops votes before the cutoff even when their CSV is missing', async () => {
-  const db = createDB();
-  await db
-    .insertInto('RawVotes')
-    .values(rawVote({ term: '2018-2022' }))
-    .execute();
-  mockTermFiles({ '2022-2026': voteRow, '2026-2030': '' });
-
-  await RepopulateRawContactsAndVotes.run(db);
-
-  expect(await db.selectFrom('RawVotes').select('term').execute()).toEqual([
-    { term: '2022-2026' },
-  ]);
-});
-
 it.each([
   {
     term: '2022-2026',
-    rows: { '2026-2030': newTermVoteRow },
-    error: 'Missing voting resource',
+    pastVotesCsv: votesHeader,
+    newVotesCsv: votesCsv.replace('2022-2026', '2026-2030'),
   },
-  {
-    term: '2022-2026',
-    rows: { '2022-2026': '', '2026-2030': newTermVoteRow },
-    error: 'No votes found in CSV',
-  },
-  {
-    term: '2026-2030',
-    rows: { '2022-2026': voteRow, '2026-2030': '' },
-    error: 'No votes found in CSV',
-  },
+  { term: '2026-2030', pastVotesCsv: votesCsv, newVotesCsv: votesHeader },
 ])(
-  'rolls back contacts and votes on $error for term $term',
-  async ({ term, rows, error }) => {
+  'keeps existing votes when the votes CSV has only headers for term $term',
+  async ({ term, pastVotesCsv, newVotesCsv }) => {
     const db = createDB();
     await insertVotesAndContacts(db, {
       contacts: [rawContact()],
@@ -180,16 +214,11 @@ it.each([
     const votes = db.selectFrom('RawVotes').selectAll();
     const originalContacts = await contacts.execute();
     const originalVotes = await votes.execute();
-    const fetchDataset = mockTermFiles(rows);
+    mockImport({ pastVotesCsv, newVotesCsv });
 
     await expect
       .soft(RepopulateRawContactsAndVotes.run(db))
-      .rejects.toThrow(`${error} for term ${term}`);
-    if ('2022-2026' in rows) {
-      expect(fetchDataset).toHaveBeenCalledWith(newTerm.url);
-    } else {
-      expect(fetchDataset).not.toHaveBeenCalledWith(newTerm.url);
-    }
+      .rejects.toThrow(`No votes found in CSV for term ${term}`);
     expect(await contacts.execute()).toEqual(originalContacts);
     expect(await votes.execute()).toEqual(originalVotes);
   },

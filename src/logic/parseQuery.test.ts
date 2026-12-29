@@ -123,6 +123,10 @@ describe('queryAndTagsToPostgresTextSearchQuery', () => {
   });
 
   describe('tags', () => {
+    it('treats rent control as one phrase in the housing tag', () => {
+      expect(toTsQuery('', ['housing'])).toContain("('rent'<->'control')");
+    });
+
     it('uses the tag query when there is no text', () => {
       expect(toTsQuery('', ['dogs'])).toBe("(('dog'))");
     });

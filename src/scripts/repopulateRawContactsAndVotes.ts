@@ -75,6 +75,12 @@ export class RepopulateRawContactsAndVotes {
         cause: contactsPackage.result.resources,
       });
     }
+    const previousTerms = await this.trx
+      .selectFrom('RawContacts')
+      .select('term')
+      .distinct()
+      .execute();
+    const termsWithContacts = new Set(previousTerms.map(({ term }) => term));
     await this.deleteAllRawContacts();
     // TODO: Adjust this based on constraints or add logic to determine batch size dynamically
     const batchSize = 4;
@@ -85,12 +91,15 @@ export class RepopulateRawContactsAndVotes {
         resource.url,
         'utf8',
       );
-      await this.bulkInsertRawContacts(
+      const hasContacts = await this.bulkInsertRawContacts(
         formatContactCsvStream(
           term,
           requestStream.map((chunk) => reencode(chunk, 'latin1')),
         ),
       );
+      if (!hasContacts && termsWithContacts.has(term)) {
+        throw new Error(`No usable contacts in CSV for term ${term}`);
+      }
     });
   }
 
@@ -124,18 +133,21 @@ export class RepopulateRawContactsAndVotes {
         cause: votesPackage.result.resources,
       });
     }
-    const termsWithVotes = await this.trx
+    const availableTerms = voteResources.map(({ term }) => term);
+    const previousTerms = await this.trx
       .selectFrom('RawVotes')
       .select('term')
-      .where('term', '>=', RepopulateRawContactsAndVotes.EARLIEST_VOTE_TERM)
       .distinct()
       .execute();
-    for (const { term } of termsWithVotes) {
-      if (!voteResources.some((resource) => resource.term === term)) {
-        throw new Error(`Missing voting resource for term ${term}`);
-      }
+    const termsWithVotes = new Set(previousTerms.map(({ term }) => term));
+    for (const term of termsWithVotes) {
+      if (availableTerms.includes(term)) continue;
+      console.error(`Missing voting resource for term ${term}`);
     }
-    await this.deleteAllRawVotes();
+    await this.trx
+      .deleteFrom('RawVotes')
+      .where('term', 'in', availableTerms)
+      .execute();
     for (const resource of voteResources) {
       console.log(`Processing votes for term ${resource.term}`);
       const requestStream = await this.openDataClient.fetchDataset(
@@ -144,10 +156,7 @@ export class RepopulateRawContactsAndVotes {
       const insertedVotes = await this.bulkInsertRawVotes(
         formatVoteCsvStream(resource.term, requestStream),
       );
-      if (
-        !insertedVotes &&
-        termsWithVotes.some(({ term }) => term === resource.term)
-      ) {
+      if (!insertedVotes && termsWithVotes.has(resource.term)) {
         throw new Error(`No votes found in CSV for term ${resource.term}`);
       }
     }
@@ -156,12 +165,15 @@ export class RepopulateRawContactsAndVotes {
   private async bulkInsertRawContacts(
     rowStream: AsyncIterable<InsertRawContact>,
   ) {
+    let hasContacts = false;
     for await (const batch of asBatches(
       rowStream,
       RepopulateRawContactsAndVotes.BATCH_SIZE,
     )) {
       await this.trx.insertInto('RawContacts').values(batch).execute();
+      hasContacts = true;
     }
+    return hasContacts;
   }
 
   private async bulkInsertRawVotes(rowStream: AsyncIterable<InsertRawVote>) {
@@ -178,10 +190,6 @@ export class RepopulateRawContactsAndVotes {
 
   private async deleteAllRawContacts() {
     await sql`TRUNCATE "RawContacts";`.execute(this.trx);
-  }
-
-  private async deleteAllRawVotes() {
-    await sql`TRUNCATE "RawVotes";`.execute(this.trx);
   }
 }
 
