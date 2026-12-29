@@ -57,47 +57,75 @@ jobs:
 
             if (run.conclusion === 'success') {
               let streak = 0;
-              let reached = false;
-              outer: for await (const { data: runs } of github.paginate.iterator(
-                github.rest.actions.listWorkflowRuns,
-                {
-                  owner, repo, workflow_id: run.workflow_id, branch: run.head_branch,
-                  status: 'completed', created: `<=${run.created_at}`, per_page: 100,
-                },
-              )) {
-                for (const r of runs) {
-                  if (!reached) {
-                    reached = r.id === run.id;
-                    continue;
-                  }
-                  if (FAILED_CONCLUSIONS.includes(r.conclusion)) streak++;
-                  else if (r.conclusion === 'success') break outer;
+              let known = true;
+              try {
+                // Re-runs: stay quiet if this run had already succeeded once.
+                let failedAttempt = false;
+                for (let n = run.run_attempt - 1; n >= 1; n--) {
+                  const { data: previous } = await github.rest.actions.getWorkflowRunAttempt({
+                    owner, repo, run_id: run.id, attempt_number: n,
+                  });
+                  if (previous.conclusion === 'success') return;
+                  if (FAILED_CONCLUSIONS.includes(previous.conclusion)) failedAttempt = true;
                 }
-              }
+                if (failedAttempt) streak++;
 
-              // A successful re-run replaces its failed result in the list above.
-              if (run.run_attempt > 1) {
-                const { data: previous } = await github.rest.actions.getWorkflowRunAttempt({
-                  owner, repo, run_id: run.id, attempt_number: run.run_attempt - 1,
-                });
-                if (FAILED_CONCLUSIONS.includes(previous.conclusion)) streak++;
+                let reached = false;
+                outer: for await (const { data: runs } of github.paginate.iterator(
+                  github.rest.actions.listWorkflowRuns,
+                  {
+                    owner, repo, workflow_id: run.workflow_id, branch: run.head_branch,
+                    status: 'completed', per_page: 100,
+                  },
+                )) {
+                  for (const r of runs) {
+                    const failed = FAILED_CONCLUSIONS.includes(r.conclusion);
+                    if (r.id === run.id) {
+                      reached = true;
+                    } else if (!reached) {
+                      // A newer result supersedes this one.
+                      if (failed || r.conclusion === 'success') return;
+                    } else if (failed) {
+                      streak++;
+                    } else if (r.conclusion === 'success') {
+                      break outer;
+                    }
+                  }
+                }
+              } catch (error) {
+                known = false;
+                core.warning(`Could not read the run history: ${error.message}`);
               }
 
               // Only announce recovery if the failures were enough to trigger an alert.
-              if (streak < (isHourly ? THRESHOLD : 1)) return;
+              // With unknown history, post anyway rather than miss a recovery.
+              if (known && streak < (isHourly ? THRESHOLD : 1)) return;
 
-              const message =
-                `✅ Recovered: ${run.name} (after ${streak} failure(s))\n` +
-                `Branch: ${run.head_branch}\n${run.html_url}`;
+              const status = known ? '✅ Recovered' : '✅ Succeeded (history unavailable)';
+              // Same keys as the failure alert, as the Slack workflow expects them all.
+              const variables = {
+                status,
+                workflow: run.name,
+                run_url: run.html_url,
+                failed_step: 'none',
+                failing_since: 'none',
+                fail_count: known ? String(streak) : 'unknown',
+                commit_sha: run.head_sha.slice(0, 7),
+                commit_message: run.head_commit?.message.split('\n')[0] ?? 'none',
+                commit_author: run.head_commit?.author?.name ?? 'none',
+                trigger: run.event,
+                branch: run.head_branch,
+                actor: run.event === 'schedule'
+                  ? 'GitHub'
+                  : (run.triggering_actor ?? run.actor)?.login ?? 'none',
+              };
+              const message = `${status}: ${run.name}\nBranch: ${run.head_branch}\n${run.html_url}`;
               const res = await fetch(process.env.SLACK_WEBHOOK_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  status: '✅ Recovered', workflow: run.name, run_url: run.html_url,
-                  branch: run.head_branch, message,
-                }),
+                body: JSON.stringify({ ...variables, message }),
               });
-              if (!res.ok) core.setFailed(`Slack webhook returned ${res.status}`);
+              if (!res.ok) core.setFailed(`Slack webhook returned ${res.status}: ${await res.text()}`);
               return;
             }
 
