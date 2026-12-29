@@ -4,7 +4,7 @@ import { toSlug } from '@/logic/toSlug';
 import { processSubjectTerms } from '@/database/pipelines/textParseUtils';
 
 async function main() {
-  const csvPath = path.join(process.cwd(), 'ml', 'output', 'all_terms.csv');
+  const csvPath = path.join(process.cwd(), 'ml/dev', 'output', 'all_terms.csv');
   const outputPath = path.join(process.cwd(), 'seeds', 'categories_tags.json');
 
   if (!fs.existsSync(csvPath)) {

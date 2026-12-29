@@ -40,11 +40,11 @@ export const tooltips = {
   },
   cityCouncilTerm: {
     trigger: 'City Council term',
-    content: `Toronto's City Council terms are four years long, after which elections are held to elect new Councillors across the city. The current term began on November 15, 2022, and will end on November 14, 2026.`,
+    content: `Toronto's City Council terms are four years long, after which elections are held to elect new Councillors across the city. Each term begins on November 15 of an election year and ends on November 14 four years later.`,
   },
   municipalElections: {
     trigger: 'municipal elections',
-    content: `Municipal elections occur across Ontario every four years on the fourth Monday in October. The next Municipal election will take place on October 26, 2026.`,
+    content: `Municipal elections occur across Ontario every four years on the fourth Monday in October.`,
   },
   municipality: {
     trigger: 'municipality',
@@ -53,5 +53,9 @@ export const tooltips = {
   votersList: {
     trigger: "Voters' List",
     content: `The Voter's List is a list of the name, address and date of birth of all eligible voters across Ontario. It is used by election staff to verify whether voters are eligible to vote in a given election or by-election.`,
+  },
+  mayor: {
+    trigger: 'Mayor',
+    content: `The Mayor is elected city-wide and leads Toronto City Council. The Mayor represents Toronto, proposes the city's annual budget, and exercises additional powers under provincial legislation.`,
   },
 };

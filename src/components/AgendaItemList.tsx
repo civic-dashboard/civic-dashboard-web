@@ -14,7 +14,7 @@ import { useEffect, useMemo } from 'react';
 import { Spinner } from '@/components/ui/spinner';
 import { useInfiniteScroll } from '@/hooks/useInfiniteScroll';
 import { SearchProvider, useSearch } from '@/contexts/SearchContext';
-import { CURRENT_COUNCIL_TERM } from '@/constants/currentCouncilTerm';
+import { getCurrentTermId } from '@/logic/councilTerm';
 import { SubscribeToSearchButton } from '@/components/subscribeToSearchButton';
 import { usePathname, useRouter } from 'next/navigation';
 import { isTag } from '@/constants/tags';
@@ -66,18 +66,24 @@ function ResultList({
 }: {
   decisionBodies: Record<number, DecisionBody>;
 }) {
-  const { searchResults, isLoadingMore, hasMoreSearchResults, getNextPage } =
-    useSearch();
+  const {
+    searchResults,
+    isLoadingMore,
+    hasMoreSearchResults,
+    getNextPage,
+    searchFailed,
+    retrySearch,
+  } = useSearch();
 
   const { sentinelRef } = useInfiniteScroll({
     isLoadingMore,
-    hasMoreSearchResults,
+    hasMoreSearchResults: hasMoreSearchResults && !searchFailed,
     onLoadMore: getNextPage,
   });
 
   return (
     <>
-      <Spinner show={searchResults === null} />
+      <Spinner show={searchResults === null && !searchFailed} />
       {searchResults && (
         <>
           {/* {If search results are empty} */}
@@ -91,12 +97,21 @@ function ResultList({
             />
           ))}
           {hasMoreSearchResults &&
+            !searchFailed &&
             (isLoadingMore ? (
               <Spinner show={isLoadingMore} />
             ) : (
               <div ref={sentinelRef} className="mt-4 py-4" />
             ))}
         </>
+      )}
+      {searchFailed && (
+        <div className="my-4 text-center">
+          <p role="alert">Couldn’t load agenda items.</p>
+          <Button variant="outline" onClick={retrySearch}>
+            Try again
+          </Button>
+        </div>
       )}
     </>
   );
@@ -145,15 +160,14 @@ function AgendaItemListInner({ initialSearchParams, decisionBodies }: Props) {
     router.push(updatedPath);
   }, [searchOptions, router, pathname]);
 
-  const currentTermDecisionBodies = useMemo(
-    () =>
-      Object.fromEntries(
-        Object.entries(decisionBodies).filter(
-          ([_, body]) => body.termId === CURRENT_COUNCIL_TERM,
-        ),
+  const currentTermDecisionBodies = useMemo(() => {
+    const currentTermId = getCurrentTermId(decisionBodies);
+    return Object.fromEntries(
+      Object.entries(decisionBodies).filter(
+        ([_, body]) => body.termId === currentTermId,
       ),
-    [decisionBodies],
-  );
+    );
+  }, [decisionBodies]);
 
   return (
     <div className="flex flex-col items-stretch gap-y-4 p-4 max-w-full sm:max-w-max-content-width">
@@ -162,9 +176,9 @@ function AgendaItemListInner({ initialSearchParams, decisionBodies }: Props) {
         <p>
           Here are agenda items that the City of Toronto will discuss at
           upcoming meetings. You can provide feedback on these items by
-          submitting comments by email, which will be read at the meeting, or
-          requesting to speak at the meeting live, in person or over video
-          conferencing.
+          submitting a comment through the City&rsquo;s online form, which
+          members can read before they vote, or by requesting to speak at the
+          meeting live, in person or over video conferencing.
         </p>
       </div>
       <UpcomingPastToggle />
@@ -177,7 +191,7 @@ function AgendaItemListInner({ initialSearchParams, decisionBodies }: Props) {
         </div>
       </div>
       <Tags />
-      <hr />
+      <hr className="border-gray-200 dark:border-gray-800" />
       <DecisionBodyFilter
         decisionBodies={currentTermDecisionBodies}
       ></DecisionBodyFilter>

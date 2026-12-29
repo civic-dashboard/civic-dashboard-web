@@ -269,7 +269,7 @@ export const getAgendaItemByReference = async (
     .selectFrom('RawAgendaItemConsiderations')
     .selectAll()
     .where('reference', '=', reference)
-    .orderBy('meetingDate desc')
+    .orderBy('meetingDate', 'desc')
     .executeTakeFirst();
 
   return agendaItem ? cleanAgendaItem(agendaItem) : undefined;
@@ -277,7 +277,7 @@ export const getAgendaItemByReference = async (
 
 export type VoteWithContact = {
   contactName: string;
-  contactSlug: string;
+  contactSlug: string | null;
   photoUrl: string | null;
   value: string;
 };
@@ -327,16 +327,28 @@ export const getMotionsWithVotesByReference = async (
 
   const allVotes = await db
     .selectFrom('Votes')
-    .innerJoin('Contacts', 'Contacts.contactSlug', 'Votes.contactSlug')
-    .select([
+    .leftJoin('Contacts', 'Contacts.contactSlug', 'Votes.contactSlug')
+    .select((eb) => [
       'Votes.motionId',
-      'Contacts.contactName',
+      eb.fn
+        .coalesce(
+          'Contacts.contactName',
+          eb
+            .selectFrom('RawVotes')
+            .select('contactName')
+            .whereRef('agendaItemNumber', '=', 'Votes.agendaItemNumber')
+            .whereRef('motionId', '=', 'Votes.motionId')
+            .whereRef('contactSlug', '=', 'Votes.contactSlug')
+            .limit(1),
+          'Votes.contactSlug',
+        )
+        .as('contactName'),
       'Contacts.contactSlug',
       'Contacts.photoUrl',
       'Votes.value',
     ])
     .where('Votes.agendaItemNumber', '=', reference)
-    .orderBy('Contacts.contactName', 'asc')
+    .orderBy('contactName', 'asc')
     .execute();
 
   return motions.map((motion) => ({
@@ -469,6 +481,7 @@ export const searchAgendaItems = async (
       sortBy === 'relevance' && Boolean(combinedQuery) ? 'rank' : 'meetingDate',
       sortDirection === 'ascending' ? 'asc' : 'desc',
     )
+    .orderBy('reference', sortDirection === 'ascending' ? 'asc' : 'desc')
     .limit(pageSize)
     .offset(page * pageSize);
 
@@ -486,12 +499,25 @@ export const searchAgendaItems = async (
   };
 };
 
-export const getSubscribersToNotify = async (db: Kysely<DB>) => {
+export const getPendingConsiderationIds = async (db: Kysely<DB>) => {
+  const rows = await db
+    .selectFrom('RawAgendaItemConsiderations')
+    .select('id')
+    .where('notificationSent', '=', false)
+    .execute();
+  return rows.map(({ id }) => id);
+};
+
+export const getSubscribersToNotify = async (
+  db: Kysely<DB>,
+  considerationIds: string[],
+) => {
   const rawResults = await db
     .with('newConsiderations', (db) =>
       db
         .selectFrom('RawAgendaItemConsiderations')
         .selectAll()
+        .where('id', '=', sql<string>`ANY(${considerationIds}::UUID[])`)
         .where('notificationSent', '=', false),
     )
     .selectFrom('newConsiderations')
@@ -551,15 +577,19 @@ export const getSubscribersToNotify = async (db: Kysely<DB>) => {
       'matchingSubscriptions.textQuery',
     ])
     .orderBy('matchingSubscriptions.subscriberId')
-    .orderBy('matchingSubscriptions.rank desc')
+    .orderBy('matchingSubscriptions.rank', 'desc')
     .execute();
 
   return rawResults.map(cleanAgendaItem);
 };
 
-export const setAgendaItemsToNotified = async (db: Kysely<DB>) => {
+export const setAgendaItemsToNotified = async (
+  db: Kysely<DB>,
+  considerationIds: string[],
+) => {
   await db
     .updateTable('RawAgendaItemConsiderations')
+    .where('id', '=', sql<string>`ANY(${considerationIds}::UUID[])`)
     .where('notificationSent', '=', false)
     .set('notificationSent', true)
     .execute();

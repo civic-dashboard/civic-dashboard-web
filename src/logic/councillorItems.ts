@@ -11,7 +11,7 @@ export async function getCouncillorItemsPaginated(
 ): Promise<[AgendaItem[], number]> {
   let agendaItemsResult: AgendaItem[] = [];
 
-  if (Number.isNaN(page) || page < 0) {
+  if (Number.isNaN(page) || page < 1) {
     return [agendaItemsResult, 0];
   }
   if (Number.isNaN(pageSize) || pageSize < 1) {
@@ -92,10 +92,13 @@ async function getVotesByAgendaItemsForContact(
         .select(['Votes.agendaItemNumber', 'Motions.dateTime'])
         .where('Votes.contactSlug', '=', contactSlug)
         .distinctOn('AgendaItems.agendaItemNumber')
+        .orderBy('AgendaItems.agendaItemNumber')
+        .orderBy('Motions.dateTime', 'desc')
         .as('votesFiltered'),
     )
     .selectAll()
-    .orderBy('dateTime desc')
+    .orderBy('dateTime', 'desc')
+    .orderBy('agendaItemNumber')
     .offset((page - 1) * pageSize)
     .limit(pageSize)
     .as('agendaItemsLimited');

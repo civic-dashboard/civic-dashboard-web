@@ -1,24 +1,16 @@
 'use client';
 
 import { DecisionBody } from '@/api/decisionBody';
-import { Dialog, DialogTrigger, DialogContent } from '@/components/ui/dialog';
 import { AgendaItem } from '@/database/queries/agendaItems';
-import { CopyIcon, ExternalLink, InfoIcon } from 'lucide-react';
-import { Input } from '@/components/ui/input';
-import { TextArea } from '@/components/ui/textarea';
-import { ReactNode, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { HelpCircle } from 'lucide-react';
+import { ReactNode } from 'react';
 import {
   Accordion,
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
 } from '@/components/ui/accordion';
-import { ReadonlyTextField } from '@/components/deputation-modals/ReadOnlyTextField';
-import {
-  copyToClipboard,
-  makeMailtoLink,
-} from '@/components/deputation-modals/utils';
+import { PublicParticipationModal } from '@/components/deputation-modals/PublicParticipationModal';
 
 interface Props {
   agendaItem: AgendaItem;
@@ -26,214 +18,55 @@ interface Props {
   trigger: ReactNode;
 }
 
-function Fieldset({ children }: { children: ReactNode }) {
-  return <fieldset className="block mb-4">{children}</fieldset>;
-}
-
 export function SubmitCommentModal({
   agendaItem,
   decisionBody,
   trigger,
 }: Props) {
-  const [comment, setComment] = useState('');
-  const [commenterName, setCommenterName] = useState('');
-
-  const formattedDate = new Date(agendaItem.meetingDate).toLocaleString(
-    'default',
-    {
-      month: 'long',
-      day: 'numeric',
-      year: 'numeric',
-    },
-  );
-  const subject = `My comments for ${agendaItem.reference} on ${formattedDate} ${decisionBody.decisionBodyName}`;
-  const bodyStartParagraphs = [
-    'To the City Clerk:',
-    `Please add my comments to the agenda for the ${formattedDate} ${decisionBody.decisionBodyName} meeting on item ${agendaItem.reference}, ${agendaItem.agendaItemTitle}`,
-    'I understand that my comments and the personal information in this email will form part of the public record and that my name will be listed as a correspondent on agendas and minutes of City Council or its committees. Also, I understand that agendas and minutes are posted online and my name may be indexed by search engines like Google.',
-  ];
-  const commentsHeading = 'Comments:';
-  const closing = `Sincerely,`;
-
-  const getFullBodyText = () => {
-    const closingWithName = `${closing}\n${commenterName}`;
-    const textArray = [
-      ...bodyStartParagraphs,
-      commentsHeading,
-      comment,
-      closingWithName,
-    ];
-    return textArray.join('\n\n');
-  };
-  const copySubjectText = async () => copyToClipboard(subject);
-  const copyBodyText = async () => copyToClipboard(getFullBodyText());
-
-  const mailtoLink = makeMailtoLink({
-    email: decisionBody.email!,
-    subject,
-    body: getFullBodyText(),
-  });
-
   return (
-    <Dialog>
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="flex flex-col w-full md:max-w-4xl max-h-screen md:h-[calc(100vh-4rem)] overflow-y-scroll">
-        <h1 className="text-2xl leading-snug">
-          Submit a comment for
-          <br />
-          <span className="inline-block font-semibold pt-1">
-            {agendaItem.agendaItemTitle}
-          </span>
-        </h1>
-        <div className="mb-4 border rounded p-4 bg-blue-900/50">
-          <h2 className="text-lg flex items-center">
-            <InfoIcon className="mr-2" /> How to use this page
-          </h2>
-          <p>
-            Submitting a comment involves sending an email to the relevant
-            decision body! This form helps you put together this email.
-          </p>
-          <ol className="list-decimal mt-2 pl-4">
-            <li className="ml-4">Fill out the form</li>
-            <li className="ml-4">
-              Use the Copy buttons to copy the text into your email client of
-              choice, and send it off! Or use the Create Email button, which
-              will automatically open your email client with the text already
-              filled in for you.
-            </li>
-          </ol>
-        </div>
-        <div className="mb-4">
-          <ReadonlyTextField
-            id="agendaRef"
-            label="Agenda reference #:"
-            value={agendaItem.reference}
-          />
-          <ReadonlyTextField
-            id="meetingDate"
-            label="Meeting date:"
-            value={formattedDate}
-          />
-          <ReadonlyTextField
-            id="decisionBody"
-            label="Decision body:"
-            value={decisionBody.decisionBodyName}
-          />
-        </div>
-        <div className="">
-          {/* email subject */}
-          <div className="mb-6">
-            <h2 className="text-sm font-semibold mb-2">Email subject</h2>
-            <div className="text-base">{subject}</div>
-          </div>
-          {/* email body */}
-          <div className="mb-6">
-            <h2 className="text-sm font-semibold mb-2">Email body</h2>
-            {bodyStartParagraphs.map((s, i) => (
-              <p key={i} className="mb-3">
-                {s}
-              </p>
-            ))}
-            {/* comments */}
-            <Fieldset>
-              <div className="relative mb-2">
-                <label htmlFor="comment">{commentsHeading}</label>
-                <Accordion type="multiple">
-                  <AccordionItem
-                    value="comment-help"
-                    className="relative border-none"
-                  >
-                    <AccordionTrigger className="absolute -top-5 right-0">
-                      Help
-                    </AccordionTrigger>
-                    <AccordionContent className="m-0 p-0">
-                      <div className="mt-2 mb-2 border rounded p-4 bg-blue-900/50">
-                        <CommentHelpContent />
-                      </div>
-                    </AccordionContent>
-                  </AccordionItem>
-                </Accordion>
-              </div>
-              <TextArea
-                id="comment"
-                placeholder="Your comments"
-                aria-describedby="comment-detailed-description"
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-              />
-            </Fieldset>
-            {/* closing */}
-            <p className="mb-3">{closing}</p>
-            <Fieldset>
-              <label className="sr-only" htmlFor="commenterName">
-                Your name
-              </label>
-              <Input
-                id="commenterName"
-                type="text"
-                placeholder="Your name"
-                value={commenterName}
-                onChange={(e) => setCommenterName(e.target.value)}
-              />
-            </Fieldset>
-          </div>
-          {/* copy/send buttons */}
-          <div className="">
-            <p className="text-base text-sm mb-2">
-              All done? Use these buttons to copy the text into an email, and
-              send that email to: <b>{decisionBody.email}</b>
-            </p>
-            <div className="flex flex-wrap gap-2 mb-4">
-              <Button
-                variant="outline"
-                size="md"
-                onClick={() => copyToClipboard(decisionBody.email!)}
-              >
-                <CopyIcon />
-                Copy email: {decisionBody.email}
-              </Button>
-              <Button
-                variant="outline"
-                size="md"
-                onClick={() => copySubjectText()}
-              >
-                <CopyIcon />
-                Copy subject line
-              </Button>
-              <Button
-                variant="outline"
-                size="md"
-                onClick={() => copyBodyText()}
-              >
-                <CopyIcon />
-                Copy email body
-              </Button>
-            </div>
-            <p className="text-base text-sm mt-2 mb-2">
-              Or, use this button, which will start a new email in your email
-              client with all the text prefilled for you:
-            </p>
-            <div className="flex gap-2 mb-4">
-              <Button asChild variant="outline" size="md">
-                <a href={mailtoLink} target="_blank" rel="noopener noreferrer">
-                  <ExternalLink />
-                  Create email (opens your mail client)
-                </a>
-              </Button>
-            </div>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <PublicParticipationModal
+      agendaItem={agendaItem}
+      decisionBody={decisionBody}
+      trigger={trigger}
+      heading="Submit a comment for"
+      action="comments"
+      actionLabel="Submit a Comment"
+      analyticsEvent="Submit a Comment selected"
+    >
+      <div className="mb-4 border rounded p-4 bg-blue-900/50">
+        <h2 className="text-lg flex items-center">
+          <HelpCircle className="mr-2" /> What does submitting a comment mean?
+        </h2>
+        <p className="mt-2">
+          Submitting a comment lets you share your views on this item in writing
+          with the decision body before it meets. Your comments are added to the
+          agenda for the meeting, so members can read them before they vote.
+          Anyone can do this -- even if you are not eligible to vote in the
+          city.
+        </p>
+        <p className="mt-4">
+          Your comments and the personal information you include will form part
+          of the public record, and your name will be listed as a correspondent
+          on agendas and minutes of City Council or its committees. Agendas and
+          minutes are posted online and your name may be indexed by search
+          engines like Google.
+        </p>
+        <Accordion type="multiple" className="mt-2">
+          <AccordionItem value="comment-help" className="border-none">
+            <AccordionTrigger>Tips for writing a comment</AccordionTrigger>
+            <AccordionContent>
+              <CommentHelpContent />
+            </AccordionContent>
+          </AccordionItem>
+        </Accordion>
+      </div>
+    </PublicParticipationModal>
   );
 }
 
 function CommentHelpContent() {
   return (
-    <div
-      className="text-base text-sm space-y-2"
-      id="comment-detailed-description"
-    >
+    <div className="text-base text-sm space-y-2">
       <p>Describe:</p>
       <ul className="list-disc">
         <li className="ml-4">

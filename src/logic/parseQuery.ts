@@ -88,6 +88,15 @@ const tokenize = (query: string): Token[] => {
   return [{ type: 'string', string: tokenMatch[0] }, ...tokenize(remaining)];
 }; //if tokenMatch returns a string
 
+// Postgres rejects apostrophes and quotes inside a lexeme. It needs
+// backslashes escaped. An empty lexeme is a syntax error, so words that are
+// empty after stripping are dropped.
+const toLexemes = (phrase: string) =>
+  phrase
+    .split(/\s+/)
+    .map((s) => s.replaceAll(/['"]/g, '').replaceAll('\\', '\\\\'))
+    .filter((s) => s.length > 0);
+
 const startsGroup = (token: Token) =>
   token.type === 'string' || token.type === '(' || token.type === '-';
 /* Takes as input ‘Token’ and returns true if the token's type is one of three:
@@ -125,6 +134,9 @@ const parseTokens = (tokens: Token[]): Query | null => {
   // it can hold an array of Token objects
 
   if (tokens[0].type === 'string') {
+    if (toLexemes(tokens[0].string).length === 0) {
+      return parseTokens(tokens.slice(1));
+    }
     initialGroup = { type: 'token', token: tokens[0].string };
     remaining = tokens.slice(1);
   } else if (tokens[0].type === '(') {
@@ -133,11 +145,13 @@ const parseTokens = (tokens: Token[]): Query | null => {
      * Set the value of remaining to a new array that contains all tokens except the first one.
      */
     //If the current element is ‘(‘, call endParen to find ‘)’
-    const endParen = findEndParen(tokens.slice(1));
-    if (endParen === -1) {
+    const relativeEndParen = findEndParen(tokens.slice(1));
+    if (relativeEndParen === -1) {
       //‘)’ not found, discard ‘(‘ and parse the remaining string
       return parseTokens(tokens.slice(1));
     }
+    // findEndParen searched from tokens[1], so convert to an index into tokens
+    const endParen = relativeEndParen + 1;
 
     const subQuery = parseTokens(tokens.slice(1, endParen));
     if (subQuery === null) {
@@ -152,6 +166,9 @@ const parseTokens = (tokens: Token[]): Query | null => {
     if (tokens.length === 1) {
       return null; //return null if ‘-‘ is the only token in the array
     } else if (tokens[1].type === 'string') {
+      if (toLexemes(tokens[1].string).length === 0) {
+        return parseTokens(tokens.slice(2));
+      }
       initialGroup = {
         type: 'not',
         query: { type: 'token', token: tokens[1].string },
@@ -161,12 +178,14 @@ const parseTokens = (tokens: Token[]): Query | null => {
 
       remaining = tokens.slice(2);
     } else if (tokens[1].type === '(') {
-      const endParen = findEndParen(tokens.slice(2));
-      if (endParen === -1) {
+      const relativeEndParen = findEndParen(tokens.slice(2));
+      if (relativeEndParen === -1) {
         return parseTokens(tokens.slice(2));
       }
       // if token[1] is an opening parenthesis call endParen to find the closing parenthesis
       // if closing parenthesis is not found, skip both ‘-‘ and ‘(‘
+      // findEndParen searched from tokens[2], so convert to an index into tokens
+      const endParen = relativeEndParen + 2;
 
       const subQuery = parseTokens(tokens.slice(2, endParen));
       if (subQuery === null) return parseTokens(tokens.slice(endParen + 1));
@@ -207,10 +226,7 @@ const parseTokens = (tokens: Token[]): Query | null => {
 
 const queryToPostgresTextSearchQuery = (query: Query): string => {
   if (query.type === 'token') {
-    const splitTokens = query.token
-      .split(/\s+/) // split tokens by white spaces (/\s+/) into individual words.
-      .map((s) => s.replaceAll(/['"]/g, '')) // having apostrophes or quotes in individual search tokens will break postgres's text search
-      .map((s) => `'${s}'`); // wrap each word in single quotes ('${s}'), to represent a lexeme
+    const splitTokens = toLexemes(query.token).map((s) => `'${s}'`); // wrap each word in single quotes ('${s}'), to represent a lexeme
 
     return `(${splitTokens.join('<->')})`; // join each lexeme by <−> operator
   }
