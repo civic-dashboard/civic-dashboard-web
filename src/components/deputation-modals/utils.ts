@@ -1,3 +1,5 @@
+import { DecisionBody } from '@/api/decisionBody';
+
 const PUBLIC_PARTICIPATION_BASE_URL =
   'https://secure.toronto.ca/council/#/public-participation/';
 
@@ -10,3 +12,9 @@ export const makePublicParticipationUrl = (
   action: PublicParticipationAction,
 ) =>
   `${PUBLIC_PARTICIPATION_BASE_URL}${encodeURIComponent(agendaItemReference)}/${action}`;
+
+// The City's speaking request form doesn't accept requests for City Council
+// items (committee code CC), only for its committees and boards. Comments are
+// accepted for both.
+export const canRequestToSpeak = (decisionBody: DecisionBody) =>
+  decisionBody.committeeCode?.committeeCode !== 'CC';

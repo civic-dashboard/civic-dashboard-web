@@ -28,6 +28,7 @@ import Link from 'next/link';
 import { logAnalytics } from '@/api/analytics';
 import { SubmitCommentModal } from '@/components/deputation-modals/SubmitCommentModal';
 import { RequestToSpeakModal } from '@/components/deputation-modals/RequestToSpeakModal';
+import { canRequestToSpeak } from '@/components/deputation-modals/utils';
 import { allTags } from '@/constants/tags';
 import React from 'react';
 import { sanitize } from '@/logic/sanitize';
@@ -170,22 +171,24 @@ export function FullPageAgendaItemCard({
               }
             />
           )}
-          {isMeetingUpcomingOrToday && decisionBody && (
-            <RequestToSpeakModal
-              agendaItem={item}
-              decisionBody={decisionBody}
-              trigger={
-                <Button
-                  size="lg"
-                  variant="outline"
-                  className="grow sm:flex-initial"
-                  data-umami-event="Request to speak"
-                >
-                  Request to speak
-                </Button>
-              }
-            />
-          )}
+          {isMeetingUpcomingOrToday &&
+            decisionBody &&
+            canRequestToSpeak(decisionBody) && (
+              <RequestToSpeakModal
+                agendaItem={item}
+                decisionBody={decisionBody}
+                trigger={
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    className="grow sm:flex-initial"
+                    data-umami-event="Request to speak"
+                  >
+                    Request to speak
+                  </Button>
+                }
+              />
+            )}
         </>
       )}
     >
@@ -313,19 +316,23 @@ const TakeActionDropdown = ({
             </button>
           }
         />
-        <DropdownMenuSeparator />
-        <RequestToSpeakModal
-          agendaItem={agendaItem}
-          decisionBody={decisionBody}
-          trigger={
-            <button
-              className={dropdownMenuItemCssClassName}
-              data-umami-event="Request to speak"
-            >
-              <Speech /> Request to speak
-            </button>
-          }
-        />
+        {canRequestToSpeak(decisionBody) && (
+          <>
+            <DropdownMenuSeparator />
+            <RequestToSpeakModal
+              agendaItem={agendaItem}
+              decisionBody={decisionBody}
+              trigger={
+                <button
+                  className={dropdownMenuItemCssClassName}
+                  data-umami-event="Request to speak"
+                >
+                  <Speech /> Request to speak
+                </button>
+              }
+            />
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

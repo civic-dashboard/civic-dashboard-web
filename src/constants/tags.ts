@@ -13,7 +13,7 @@ export const allTags = {
   housing: {
     displayName: 'housing',
     searchQuery:
-      'housing OR renoviction OR rent control OR "public housing" OR "vacant homes tax" OR "property tax"',
+      'housing OR renoviction OR "rent control" OR "public housing" OR "vacant homes tax" OR "property tax"',
   },
   bikes: {
     displayName: 'bikes',
@@ -99,7 +99,8 @@ export const allTags = {
   },
 } as const satisfies Record<string, Tag>;
 
-export const isTag = (str: string): str is TagEnum => str in allTags;
+export const isTag = (str: string): str is TagEnum =>
+  Object.hasOwn(allTags, str);
 
 export type TagEnum = keyof typeof allTags;
 export type Tag = {

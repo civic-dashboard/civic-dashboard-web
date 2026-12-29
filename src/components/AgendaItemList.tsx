@@ -66,18 +66,24 @@ function ResultList({
 }: {
   decisionBodies: Record<number, DecisionBody>;
 }) {
-  const { searchResults, isLoadingMore, hasMoreSearchResults, getNextPage } =
-    useSearch();
+  const {
+    searchResults,
+    isLoadingMore,
+    hasMoreSearchResults,
+    getNextPage,
+    searchFailed,
+    retrySearch,
+  } = useSearch();
 
   const { sentinelRef } = useInfiniteScroll({
     isLoadingMore,
-    hasMoreSearchResults,
+    hasMoreSearchResults: hasMoreSearchResults && !searchFailed,
     onLoadMore: getNextPage,
   });
 
   return (
     <>
-      <Spinner show={searchResults === null} />
+      <Spinner show={searchResults === null && !searchFailed} />
       {searchResults && (
         <>
           {/* {If search results are empty} */}
@@ -91,12 +97,21 @@ function ResultList({
             />
           ))}
           {hasMoreSearchResults &&
+            !searchFailed &&
             (isLoadingMore ? (
               <Spinner show={isLoadingMore} />
             ) : (
               <div ref={sentinelRef} className="mt-4 py-4" />
             ))}
         </>
+      )}
+      {searchFailed && (
+        <div className="my-4 text-center">
+          <p role="alert">Couldn’t load agenda items.</p>
+          <Button variant="outline" onClick={retrySearch}>
+            Try again
+          </Button>
+        </div>
       )}
     </>
   );

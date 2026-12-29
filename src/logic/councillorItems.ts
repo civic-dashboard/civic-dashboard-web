@@ -123,7 +123,7 @@ async function getVotesByAgendaItemsForContact(
         .as('votesFiltered'),
     )
     .selectAll()
-    .orderBy('dateTime desc')
+    .orderBy('dateTime', 'desc')
     .orderBy('agendaItemNumber')
     .offset((page - 1) * pageSize)
     .limit(pageSize)
