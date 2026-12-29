@@ -569,6 +569,7 @@ export const getSubscribersToNotify = async (
     ])
     .orderBy('matchingSubscriptions.subscriberId')
     .orderBy('matchingSubscriptions.rank', 'desc')
+    .orderBy('newConsiderations.id')
     .execute();
 
   return rawResults.map(cleanAgendaItem);

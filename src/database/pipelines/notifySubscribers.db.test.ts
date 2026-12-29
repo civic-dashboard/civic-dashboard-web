@@ -105,7 +105,51 @@ describe('notifySubscribers', () => {
       { to: 'ada@example.com', references: ['2026.CC1.1'] },
       { to: 'ada@example.com', references: ['2026.CC1.2'] },
     ]);
+    expect(sendEmail.mock.calls[1][0].idempotencyKey).not.toBe(
+      sendEmail.mock.calls[0][0].idempotencyKey,
+    );
     expect(await notificationSent()).toEqual([true, true]);
+  });
+
+  it('keeps the same key when a re-import only changes item status', async () => {
+    await insertAgendaItemRows(db, [agendaItem()]);
+    await subscribe('ada@example.com', '');
+    sendEmail.mockRejectedValueOnce(new Error('Send failed'));
+    await expect(notifySubscribers(db)).rejects.toThrow('Send failed');
+
+    await insertAgendaItems(db, [agendaItem({ itemStatus: 'DEFERRED' })]);
+    await notifySubscribers(db);
+
+    expect(sendEmail.mock.calls[1][0].idempotencyKey).toBe(
+      sendEmail.mock.calls[0][0].idempotencyKey,
+    );
+  });
+
+  it('keeps tied items in ID order across a same-day re-import', async () => {
+    const items = Array.from({ length: 10 }, (_, index) =>
+      agendaItem({
+        agendaItemId: index + 1,
+        reference: `2026.CC1.${index + 1}`,
+      }),
+    );
+    await insertAgendaItemRows(db, items);
+    await subscribe('ada@example.com', '');
+    const ordered = await db
+      .selectFrom('RawAgendaItemConsiderations')
+      .select('reference')
+      .orderBy('id')
+      .execute();
+    sendEmail.mockRejectedValueOnce(new Error('Send failed'));
+    await expect(notifySubscribers(db)).rejects.toThrow('Send failed');
+
+    await insertAgendaItems(db, items.reverse());
+    await notifySubscribers(db);
+
+    const [first, retry] = sendEmail.mock.calls.map(([email]) => email);
+    expect(first.props.items.map((item) => item.reference)).toEqual(
+      ordered.map((item) => item.reference),
+    );
+    expect(retry).toEqual(first);
   });
 
   it('sends nothing on a second run', async () => {
