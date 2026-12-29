@@ -75,6 +75,12 @@ export class RepopulateRawContactsAndVotes {
         cause: contactsPackage.result.resources,
       });
     }
+    const previousTerms = await this.trx
+      .selectFrom('RawContacts')
+      .select('term')
+      .distinct()
+      .execute();
+    const termsWithContacts = new Set(previousTerms.map(({ term }) => term));
     await this.deleteAllRawContacts();
     // TODO: Adjust this based on constraints or add logic to determine batch size dynamically
     const batchSize = 4;
@@ -85,12 +91,15 @@ export class RepopulateRawContactsAndVotes {
         resource.url,
         'utf8',
       );
-      await this.bulkInsertRawContacts(
+      const hasContacts = await this.bulkInsertRawContacts(
         formatContactCsvStream(
           term,
           requestStream.map((chunk) => reencode(chunk, 'latin1')),
         ),
       );
+      if (!hasContacts && termsWithContacts.has(term)) {
+        throw new Error(`No usable contacts in CSV for term ${term}`);
+      }
     });
   }
 
@@ -152,12 +161,15 @@ export class RepopulateRawContactsAndVotes {
   private async bulkInsertRawContacts(
     rowStream: AsyncIterable<InsertRawContact>,
   ) {
+    let hasContacts = false;
     for await (const batch of asBatches(
       rowStream,
       RepopulateRawContactsAndVotes.BATCH_SIZE,
     )) {
       await this.trx.insertInto('RawContacts').values(batch).execute();
+      hasContacts = true;
     }
+    return hasContacts;
   }
 
   private async bulkInsertRawVotes(rowStream: AsyncIterable<InsertRawVote>) {

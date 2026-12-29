@@ -51,6 +51,84 @@ it.each([
   },
 );
 
+const contactsHeader =
+  '_id,First name,Last name,Email,Primary role,District name,District ID,Photo URL,Website,Locality,Province,Phone,Address line 1,Address line 2,Postal code,Personal Website,Fax\n';
+
+function mockImport(newTermCsv?: string) {
+  const newTerm = {
+    ...resource,
+    name: 'Contacts 2026-2030',
+    url: 'https://example.test/new-contacts.csv',
+  };
+  const contacts = {
+    ...resource,
+    name: 'Contacts 2022-2026',
+    url: 'https://example.test/contacts.csv',
+  };
+  const contactResources =
+    newTermCsv === undefined ? [contacts] : [contacts, newTerm];
+  const contactsCsv =
+    contactsHeader +
+    '1,Ada,Lovelace,updated@example.test,Councillor,Etobicoke North,1,https://example.test/photo.jpg,,,,,,,,,\n';
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response());
+  vi.spyOn(OpenDataClient.prototype, 'showPackage').mockImplementation(
+    async (key) => ({
+      result: {
+        last_refreshed: '',
+        resources: key === 'contacts' ? contactResources : [resource],
+      },
+    }),
+  );
+  vi.spyOn(OpenDataClient.prototype, 'fetchDataset').mockImplementation(
+    async (url) => {
+      if (url === newTerm.url) return Readable.from([newTermCsv]);
+      return Readable.from([url === contacts.url ? contactsCsv : votesCsv]);
+    },
+  );
+}
+
+it('keeps the directory when the current contacts CSV has only headers', async () => {
+  const db = createDB();
+  const contact = rawContact({ term: '2026-2030' });
+  await insertVotesAndContacts(db, { contacts: [contact], votes: [] });
+  mockImport(contactsHeader);
+
+  await expect
+    .soft(RepopulateRawContactsAndVotes.run(db))
+    .rejects.toThrow('No usable contacts in CSV for term 2026-2030');
+  const directory = db.selectFrom('CouncilMembers').select('contactSlug');
+  expect(await directory.execute()).toEqual([
+    { contactSlug: contact.contactSlug },
+  ]);
+});
+
+it.each([
+  { contents: 'only headers', rows: '' },
+  {
+    contents: 'only vacancies',
+    rows: '1,,,,Councillor,Etobicoke North,1,,,,,,,,,,\n',
+  },
+])(
+  'refreshes contacts and votes when a new term has $contents',
+  async ({ rows }) => {
+    const db = createDB();
+    await insertVotesAndContacts(db, {
+      contacts: [rawContact()],
+      votes: [rawVote({ vote: 'No' })],
+    });
+    mockImport(contactsHeader + rows);
+
+    await RepopulateRawContactsAndVotes.run(db);
+
+    expect(
+      await db.selectFrom('RawContacts').select(['term', 'email']).execute(),
+    ).toEqual([{ term: '2022-2026', email: 'updated@example.test' }]);
+    expect(await db.selectFrom('RawVotes').select('vote').execute()).toEqual([
+      { vote: 'Yes' },
+    ]);
+  },
+);
+
 it('keeps votes for a missing term while refreshing contacts and available votes', async () => {
   const db = createDB();
   const missingVote = rawVote({ term: '2026-2030' });
@@ -62,27 +140,7 @@ it('keeps votes for a missing term while refreshing contacts and available votes
   const preservedVote = await storedVotes
     .where('term', '=', missingVote.term)
     .executeTakeFirstOrThrow();
-  const contacts = {
-    ...resource,
-    name: 'Contacts 2022-2026',
-    url: 'https://example.test/contacts.csv',
-  };
-  const contactsCsv =
-    '_id,First name,Last name,Email,Primary role,District name,District ID,Photo URL,Website,Locality,Province,Phone,Address line 1,Address line 2,Postal code,Personal Website,Fax\n' +
-    '1,Ada,Lovelace,updated@example.test,Councillor,Etobicoke North,1,https://example.test/photo.jpg,,,,,,,,,\n';
-  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response());
-  vi.spyOn(OpenDataClient.prototype, 'showPackage').mockImplementation(
-    async (key) => ({
-      result: {
-        last_refreshed: '',
-        resources: [key === 'contacts' ? contacts : resource],
-      },
-    }),
-  );
-  vi.spyOn(OpenDataClient.prototype, 'fetchDataset').mockImplementation(
-    async (url) =>
-      Readable.from([url === contacts.url ? contactsCsv : votesCsv]),
-  );
+  mockImport();
   const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
 
   await RepopulateRawContactsAndVotes.run(db);
