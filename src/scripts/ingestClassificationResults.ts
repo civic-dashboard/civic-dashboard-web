@@ -5,8 +5,14 @@
 //
 // Usage:
 //   npm run tsxe src/scripts/ingestClassificationResults.ts <subject_term_category_mapping.json>
+//   npm run tsxe src/scripts/ingestClassificationResults.ts <subject_term_category_mapping.json> -- --all
+//
+// Pass `--all` when the mapping covers every subject term. It replaces the whole
+// TagCategories table, so terms no longer used by any item don't keep categories
+// from an older set.
 
 import { readFile } from 'fs/promises';
+import { parseArgs } from 'node:util';
 import { Kysely } from 'kysely';
 import { DB } from '@/database/allDbTypes';
 import { createDB } from '@/database/kyselyDb';
@@ -32,16 +38,23 @@ async function parseCategoryMappingJson(
 }
 
 /**
- * Replaces TagCategories entries for the given slugs with the new set.
+ * Replaces TagCategories entries with the new set, either for the given slugs
+ * or, with `replaceAll`, for the whole table.
  */
 async function upsertTagCategories(
   db: Kysely<DB>,
   entries: CategoryMappingEntry[],
+  replaceAll: boolean,
 ): Promise<void> {
   const slugs = entries.map((e) => e.tagSlug);
 
-  await db.deleteFrom('TagCategories').where('tagSlug', 'in', slugs).execute();
-  await db.insertInto('TagCategories').values(entries).execute();
+  await db.transaction().execute(async (trx) => {
+    await trx
+      .deleteFrom('TagCategories')
+      .$if(!replaceAll, (query) => query.where('tagSlug', 'in', slugs))
+      .execute();
+    await trx.insertInto('TagCategories').values(entries).execute();
+  });
 
   console.log(`Replaced ${entries.length} TagCategories rows`);
 }
@@ -56,6 +69,7 @@ async function upsertTagCategories(
 export async function ingestClassificationResults(
   db: Kysely<DB>,
   mappingEntries: CategoryMappingEntry[],
+  { replaceAll }: { replaceAll: boolean },
 ): Promise<void> {
   if (mappingEntries.length === 0) {
     console.log('No entries to insert.');
@@ -66,7 +80,7 @@ export async function ingestClassificationResults(
     `Prepared ${mappingEntries.length} term→category mappings for insertion`,
   );
 
-  await upsertTagCategories(db, mappingEntries);
+  await upsertTagCategories(db, mappingEntries, replaceAll);
 
   console.log('');
   console.log('── Rebuilding derived tables ──');
@@ -78,11 +92,15 @@ export async function ingestClassificationResults(
 }
 
 async function main() {
-  const [mappingPath] = process.argv.slice(2);
+  const { values, positionals } = parseArgs({
+    options: { all: { type: 'boolean', default: false } },
+    allowPositionals: true,
+  });
+  const [mappingPath] = positionals;
 
   if (!mappingPath) {
     console.error(
-      'Usage: npm run tsxe src/scripts/ingestClassificationResults.ts <subject_term_category_mapping.json>',
+      'Usage: npm run tsxe src/scripts/ingestClassificationResults.ts <subject_term_category_mapping.json> [-- --all]',
     );
     process.exit(1);
   }
@@ -91,7 +109,9 @@ async function main() {
 
   const db = createDB();
   try {
-    await ingestClassificationResults(db, mappingEntries);
+    await ingestClassificationResults(db, mappingEntries, {
+      replaceAll: values.all,
+    });
   } finally {
     await db
       .destroy()
@@ -99,7 +119,9 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error('Error during ingestion:', err);
-  process.exit(1);
-});
+if (import.meta.main) {
+  main().catch((err) => {
+    console.error('Error during ingestion:', err);
+    process.exit(1);
+  });
+}

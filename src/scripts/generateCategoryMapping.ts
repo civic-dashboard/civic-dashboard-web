@@ -172,7 +172,9 @@ async function main() {
   await generateCategoryMappingFile(categoriesPath, csvPath, outputPath);
 }
 
-main().catch((err) => {
-  console.error('Error executing script:', err);
-  process.exit(1);
-});
+if (import.meta.main) {
+  main().catch((err) => {
+    console.error('Error executing script:', err);
+    process.exit(1);
+  });
+}

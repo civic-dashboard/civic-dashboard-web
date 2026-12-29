@@ -183,6 +183,9 @@ export const updateAgendaItemCategories = async (
       let query = eb
         .selectFrom('AgendaItemSubjectTerms as atst')
         .innerJoin('TagCategories as tc', 'atst.subjectTermSlug', 'tc.tagSlug')
+        // Unclassifiable terms keep a TagCategories row so they aren't
+        // classified again, but it isn't a category to show on an item.
+        .where('tc.category', '!=', 'Uncategorized')
         .select(['atst.agendaItemId', 'tc.category'])
         .distinct();
 
