@@ -51,7 +51,14 @@ export const formatContactCsvStream = (
     createCsvParser({
       trim: true,
       cast: sharedCast,
-      columns: createColumnMapper(ContactCsvColumns),
+      columns: (headers) => {
+        const columns = createColumnMapper(ContactCsvColumns)(headers);
+        for (const field of MandatoryContactFields) {
+          if (!columns.includes(field))
+            throw new Error(`Missing column: ${field}`);
+        }
+        return columns;
+      },
     }),
   );
   // Vacancies appear with nullish names
