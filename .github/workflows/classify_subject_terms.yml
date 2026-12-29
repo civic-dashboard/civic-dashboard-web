@@ -1,0 +1,107 @@
+name: Classify Subject Terms
+
+on:
+  workflow_dispatch:
+    inputs:
+      all_terms:
+        description: 'Classify all subject terms, not only unclassified ones'
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      all_terms:
+        description: 'Classify all subject terms, not only unclassified ones'
+        type: boolean
+        default: false
+    secrets:
+      DATABASE_URL:
+        required: true
+      MODAL_TOKEN_ID:
+        required: true
+      MODAL_TOKEN_SECRET:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  update-categories:
+    runs-on: ubuntu-latest
+    name: Update categories
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.tool-versions'
+          cache: npm
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          working-directory: ml/prod
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Python dependencies
+        working-directory: ml/prod
+        run: uv sync
+
+      - name: Export subject terms
+        run: |
+          if [ "${{ inputs.all_terms }}" = "true" ]; then
+            npm run tsx src/scripts/exportSubjectTerms.ts ml/run/subject_terms.txt -- --all
+          else
+            npm run tsx src/scripts/exportSubjectTerms.ts ml/run/subject_terms.txt
+          fi
+
+      - name: Count exported terms
+        id: terms
+        run: |
+          count="$(grep -c . ml/run/subject_terms.txt || true)"
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          echo "Exported $count subject terms"
+
+      - name: Classify subject terms
+        if: steps.terms.outputs.count != '0'
+        working-directory: ml/prod
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: |
+          uv run modal run app.py \
+            --terms-file ../run/subject_terms.txt \
+            --categories-file inputs/categories.json \
+            --post-rules-file inputs/post-processing-rules.json \
+            --output ../run/results.csv
+
+      - name: Generate category mapping
+        if: steps.terms.outputs.count != '0'
+        run: |
+          npm run tsx src/scripts/generateCategoryMapping.ts \
+            ml/prod/inputs/categories.json \
+            ml/run/results.csv \
+            ml/run/category_mapping.json
+
+      - name: Ingest classification results
+        if: steps.terms.outputs.count != '0'
+        run: |
+          if [ "${{ inputs.all_terms }}" = "true" ]; then
+            npm run tsx src/scripts/ingestClassificationResults.ts ml/run/category_mapping.json -- --all
+          else
+            npm run tsx src/scripts/ingestClassificationResults.ts ml/run/category_mapping.json
+          fi
+
+      - name: Upload classification artifacts
+        if: always() && steps.terms.outputs.count != '0'
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: classification-results-${{ github.run_id }}
+          path: ml/run/
+          retention-days: 90
+          if-no-files-found: ignore

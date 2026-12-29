@@ -12,7 +12,7 @@ A static dump of subject terms is stored in `input/subject_terms.txt`.
 
 To dump all subject terms from the database:
 ```sh
-npm run tsxe src/scripts/tag-exportSubjectTerms.ts
+npm run tsxe src/scripts/exportSubjectTerms.ts ml/dev/input/subject_terms.txt -- --all
 ```
 *Note: Ensure your `.env` is pointed to the production database if you want the most up-to-date terms.*
 

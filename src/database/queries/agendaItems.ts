@@ -130,33 +130,42 @@ export const insertAgendaItemSubjectTerms = async (
       items.map((row) => [`${row.agendaItemId}::${row.subjectTermSlug}`, row]),
     ).values(),
   ];
+  // Inserts are batched due to postgres limit of 65,535 bind parameters per
+  // statement. A complete backfill of the data would exceed this (100k+).
+  const maxRowsPerInsert = 8_000;
   return db.transaction().execute(async (trx) => {
-    const insertedRows = await trx
-      .insertInto('AgendaItemSubjectTerms')
-      .values(
-        uniqueRows.map(
-          ({
-            agendaItemId,
-            subjectTermRaw,
-            subjectTermNormalized,
-            subjectTermSlug,
-          }) => ({
-            agendaItemId,
-            subjectTermRaw,
-            subjectTermNormalized,
-            subjectTermSlug,
-          }),
-        ),
-      )
-      .onConflict((oc) =>
-        oc.columns(['agendaItemId', 'subjectTermSlug']).doUpdateSet((eb) => ({
-          subjectTermRaw: eb.ref('excluded.subjectTermRaw'),
-          subjectTermNormalized: eb.ref('excluded.subjectTermNormalized'),
-        })),
-      )
-      .returningAll()
-      .execute();
-    return insertedRows.length;
+    let insertedRowCount = 0;
+    for (let i = 0; i < uniqueRows.length; i += maxRowsPerInsert) {
+      const rows = await trx
+        .insertInto('AgendaItemSubjectTerms')
+        .values(
+          uniqueRows
+            .slice(i, i + maxRowsPerInsert)
+            .map(
+              ({
+                agendaItemId,
+                subjectTermRaw,
+                subjectTermNormalized,
+                subjectTermSlug,
+              }) => ({
+                agendaItemId,
+                subjectTermRaw,
+                subjectTermNormalized,
+                subjectTermSlug,
+              }),
+            ),
+        )
+        .onConflict((oc) =>
+          oc.columns(['agendaItemId', 'subjectTermSlug']).doUpdateSet((eb) => ({
+            subjectTermRaw: eb.ref('excluded.subjectTermRaw'),
+            subjectTermNormalized: eb.ref('excluded.subjectTermNormalized'),
+          })),
+        )
+        .returningAll()
+        .execute();
+      insertedRowCount += rows.length;
+    }
+    return insertedRowCount;
   });
 };
 
@@ -174,6 +183,9 @@ export const updateAgendaItemCategories = async (
       let query = eb
         .selectFrom('AgendaItemSubjectTerms as atst')
         .innerJoin('TagCategories as tc', 'atst.subjectTermSlug', 'tc.tagSlug')
+        // Unclassifiable terms keep a TagCategories row so they aren't
+        // classified again, but it isn't a category to show on an item.
+        .where('tc.category', '!=', 'Uncategorized')
         .select(['atst.agendaItemId', 'tc.category'])
         .distinct();
 

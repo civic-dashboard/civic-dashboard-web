@@ -261,6 +261,30 @@ describe('updateAgendaItemCategories', () => {
     ]);
   });
 
+  it('leaves out terms that could not be classified', async () => {
+    const unclassified = {
+      category: 'Uncategorized',
+      tagRaw: 'not-a-tag',
+      tagNormalized: 'not-a-tag',
+      tagSlug: 'not-a-tag',
+    };
+    await db.insertInto('TagCategories').values(unclassified).execute();
+    try {
+      await insertTerms();
+      await updateAgendaItemCategories(db, [1]);
+
+      expect(await categories()).toEqual([
+        { agendaItemId: 1, category: 'bikes' },
+        { agendaItemId: 1, category: 'housing' },
+      ]);
+    } finally {
+      await db
+        .deleteFrom('TagCategories')
+        .where('category', '=', 'Uncategorized')
+        .execute();
+    }
+  });
+
   it('does nothing for an empty list of ids', async () => {
     await insertTerms();
 
