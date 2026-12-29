@@ -6,6 +6,7 @@ import {
   getSubscribersToNotify,
   setAgendaItemsToNotified,
 } from '@/database/queries/agendaItems';
+import { getDecisionBodies } from '@/database/queries/decisionBodies';
 import { sendSubscriptionUpdateEmail } from '@/backend/emails/sendSubscriptionUpdateEmail';
 import {
   areSearchFiltersIdentical,
@@ -59,6 +60,7 @@ export const notifySubscribers = async (db: Kysely<DB>) => {
       `Sending emails to ${Object.keys(groupedBySubscriber).length} subscribers!`,
     );
 
+    const decisionBodies = await getDecisionBodies(db);
     for (const subscriberUpdates of Object.values(groupedBySubscriber)) {
       const dedupedFilters = subscriberUpdates
         .map((update) => ({
@@ -83,6 +85,7 @@ export const notifySubscribers = async (db: Kysely<DB>) => {
         unsubscribeToken,
         items: subscriberUpdates,
         filters: dedupedFilters,
+        decisionBodies,
       };
       await sendSubscriptionUpdateEmail({
         to: email,

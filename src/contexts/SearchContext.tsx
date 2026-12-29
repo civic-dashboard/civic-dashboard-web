@@ -5,7 +5,6 @@ import React, {
   useCallback,
   useContext,
   useEffect,
-  useRef,
   useState,
 } from 'react';
 import { fetchSearchResults, SearchOptions } from '@/logic/search';
@@ -13,6 +12,8 @@ import type { AgendaItemSearchResponse } from '@/app/api/agenda-item/search/rout
 import { PAGE_LIMIT, SEARCH_DEBOUNCE_DELAY_MS } from '@/constants/search';
 
 import { getStartOfToday } from '@/logic/date';
+
+const RETRY_DELAYS_MS = [500, 1000];
 
 type TimeRangeType = 'upcoming' | 'past';
 
@@ -23,6 +24,8 @@ type SearchContext = {
   isLoadingMore: boolean;
   hasMoreSearchResults: boolean;
   getNextPage: () => void;
+  searchFailed: boolean;
+  retrySearch: () => void;
   timeRange: TimeRangeType;
   setTimeRange: (timeRange: TimeRangeType) => void;
 };
@@ -42,15 +45,19 @@ export function SearchProvider({ children }: Props) {
     };
   });
 
+  const [request, setRequest] = useState({ options: searchOptions, page: 0 });
   const [searchResults, setSearchResults] =
     useState<AgendaItemSearchResponse | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>(
+    'loading',
+  );
 
-  // needed for pagination / infinite scrolling
-  const [currentPage, setCurrentPage] = useState(0);
-  const [hasMoreSearchResults, setHasMoreSearchResults] = useState(false);
-  // use this ref to access latest searchResults val without adding searchResults to dependency arrays
-  const searchResultsRef = useRef<AgendaItemSearchResponse | null>(null);
+  // Reset before the scroll observer can request a page using the previous filters.
+  if (request.options !== searchOptions) {
+    setRequest({ options: searchOptions, page: 0 });
+    setSearchResults(null);
+    setStatus('loading');
+  }
 
   // Controlling time range of action items fetched
   const [timeRange, setTimeRangeState] = useState<TimeRangeType>('upcoming');
@@ -67,91 +74,68 @@ export function SearchProvider({ children }: Props) {
     }));
   }, []);
 
-  // keep the ref in sync with the actual state
-  useEffect(() => {
-    searchResultsRef.current = searchResults;
-  }, [searchResults]);
-
-  // latest searchOptions for infinite scroll, so changing options doesn't re-fetch page N
-  const searchOptionsRef = useRef(searchOptions);
-  useEffect(() => {
-    searchOptionsRef.current = searchOptions;
-  }, [searchOptions]);
+  const hasMoreSearchResults =
+    searchResults !== null &&
+    (searchResults.page + 1) * searchResults.pageSize <
+      searchResults.totalCount;
 
   const getNextPage = useCallback(() => {
-    if (!isLoading && hasMoreSearchResults) {
-      setCurrentPage((prev) => prev + 1);
+    if (status === 'ready' && hasMoreSearchResults) {
+      setStatus('loading');
+      setRequest({ options: searchOptions, page: request.page + 1 });
     }
-  }, [isLoading, hasMoreSearchResults]);
+  }, [status, hasMoreSearchResults, searchOptions, request.page]);
 
-  const controllerRef = useRef<AbortController | null>(null); // Used to cancel previous requests
-
-  const onSearch = useCallback(async (options: SearchOptions, page: number) => {
-    setIsLoading(true);
-    const isNewSearch = page === 0;
-
-    // If a previous request is still pending, abort it
-    if (controllerRef.current) {
-      controllerRef.current.abort();
+  const retrySearch = useCallback(() => {
+    if (status === 'failed') {
+      setStatus('loading');
+      setRequest({ ...request });
     }
+  }, [status, request]);
 
-    // Create a new AbortController instance for the current request
+  useEffect(() => {
     const controller = new AbortController();
-    controllerRef.current = controller;
+    let timer: ReturnType<typeof setTimeout>;
+    const { options, page } = request;
 
-    try {
-      const response = await fetchSearchResults({
-        options,
-        pagination: { page: page, pageSize: PAGE_LIMIT },
-        abortSignal: controller.signal,
-      });
-
-      // use the current ref value, instead of adding searchResults to the useCallback dependency array (infinite loop)
-      const currentResults = searchResultsRef.current;
-
-      if (isNewSearch) {
-        setSearchResults(response);
-      } else if (currentResults) {
-        setSearchResults({
-          ...response,
-          // append new results we just got to our prev results, as we're keeping all results in the DOM
-          results: [...currentResults.results, ...response.results],
+    async function load(attempt = 0) {
+      try {
+        const response = await fetchSearchResults({
+          options,
+          pagination: { page, pageSize: PAGE_LIMIT },
+          abortSignal: controller.signal,
         });
-      } else {
-        setSearchResults(response);
-      }
-      const lastItemCount = (response.page + 1) * response.pageSize;
-      setHasMoreSearchResults(lastItemCount < response.totalCount);
-    } catch (error) {
-      if (error instanceof Error) {
-        if (error.name !== 'AbortError') {
-          console.error(error.message);
+        if (controller.signal.aborted) return;
+        setSearchResults((previous) =>
+          page === 0 || !previous
+            ? response
+            : {
+                ...response,
+                results: [...previous.results, ...response.results],
+              },
+        );
+        setStatus('ready');
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        if (attempt < RETRY_DELAYS_MS.length) {
+          timer = setTimeout(() => load(attempt + 1), RETRY_DELAYS_MS[attempt]);
+          return;
         }
-      } else {
-        console.error('An unexpected error occurred:', error);
+        console.error(error);
+        setStatus('failed');
       }
-    } finally {
-      setIsLoading(false);
     }
-  }, []);
 
-  useEffect(() => {
-    const debounceTimeout = setTimeout(() => {
-      // when searchOptions changes, that means we're executing a new search, so reset currentPage to 0
-      setCurrentPage(0);
-
-      onSearch(searchOptions, 0);
-    }, SEARCH_DEBOUNCE_DELAY_MS);
-
-    return () => clearTimeout(debounceTimeout);
-  }, [searchOptions, onSearch]);
-
-  // infinite scroll - trigger a new search when currentPage changes
-  useEffect(() => {
-    if (currentPage > 0) {
-      onSearch(searchOptionsRef.current, currentPage);
+    if (page === 0) {
+      timer = setTimeout(() => load(), SEARCH_DEBOUNCE_DELAY_MS);
+    } else {
+      load();
     }
-  }, [currentPage, onSearch]);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [request]);
 
   return (
     <SearchContext.Provider
@@ -159,7 +143,9 @@ export function SearchProvider({ children }: Props) {
         searchOptions,
         setSearchOptions,
         searchResults,
-        isLoadingMore: isLoading && searchResults !== null,
+        searchFailed: status === 'failed',
+        retrySearch,
+        isLoadingMore: status === 'loading' && searchResults !== null,
         hasMoreSearchResults,
         getNextPage,
         timeRange,
