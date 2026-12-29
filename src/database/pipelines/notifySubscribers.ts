@@ -17,8 +17,25 @@ import { TagEnum } from '@/constants/tags';
 // run. The key lets a same-day rerun skip identical updates already sent.
 // Resend keeps keys for 24 hours, so it won't stop a repeat on the next night.
 // Hash the email and updates to stay under Resend's 256-character key limit.
-const subscriptionUpdateKey = (runDate: string, email: string, items: string) =>
-  `subscription-update/${runDate}/${createHash('sha256').update(email).update(items).digest('hex')}`;
+const subscriptionUpdateKey = (
+  runDate: string,
+  email: string,
+  props: Parameters<typeof sendSubscriptionUpdateEmail>[0]['props'],
+) => {
+  const content = JSON.stringify({
+    unsubscribeToken: props.unsubscribeToken,
+    filters: props.filters,
+    items: props.items.map(
+      ({ reference, agendaItemTitle, agendaItemSummary }) => ({
+        reference,
+        agendaItemTitle,
+        agendaItemSummary,
+      }),
+    ),
+  });
+  const hash = createHash('sha256').update(email).update(content).digest('hex');
+  return `subscription-update/${runDate}/${hash}`;
+};
 
 export const notifySubscribers = async (db: Kysely<DB>) => {
   const runDate = new Date().toISOString().slice(0, 10);
@@ -61,18 +78,16 @@ export const notifySubscribers = async (db: Kysely<DB>) => {
           return acc;
         }, [] as SubscribableSearchFilters[]);
 
+      const { email, unsubscribeToken } = subscriberUpdates[0];
+      const props = {
+        unsubscribeToken,
+        items: subscriberUpdates,
+        filters: dedupedFilters,
+      };
       await sendSubscriptionUpdateEmail({
-        to: subscriberUpdates[0].email,
-        props: {
-          unsubscribeToken: subscriberUpdates[0].unsubscribeToken,
-          items: subscriberUpdates,
-          filters: dedupedFilters,
-        },
-        idempotencyKey: subscriptionUpdateKey(
-          runDate,
-          subscriberUpdates[0].email,
-          JSON.stringify(subscriberUpdates),
-        ),
+        to: email,
+        props,
+        idempotencyKey: subscriptionUpdateKey(runDate, email, props),
       });
 
       await new Promise((resolve) => setTimeout(resolve, 1000));
