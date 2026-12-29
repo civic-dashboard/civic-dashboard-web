@@ -1,7 +1,7 @@
 """
 Compare inference outputs from a Jupyter notebook CSV or a Modal app CSV.
 Validates that for every subject_term present in both files:
-  1. Each category probability is within an absolute tolerance.
+  1. Each category probability is present, finite, and within an absolute tolerance.
   2. max_val is within an absolute tolerance.
   3. max_cat is an exact string match.
 Usage:
@@ -10,6 +10,7 @@ Usage:
 import argparse
 import csv
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -56,7 +57,20 @@ def load_csv(path: str, category_names: list[str]) -> dict[str, dict]:
     return rows_by_subject
 
 def compare(csv_a: str, csv_b: str, categories_path: str, tol: float) -> int:
-    """Run the comparison. Returns the number of inconsistencies found."""
+    """Run the comparison. Returns the number of inconsistencies found.
+
+    >>> from tempfile import TemporaryDirectory
+    >>> from contextlib import redirect_stdout
+    >>> with TemporaryDirectory() as folder, redirect_stdout(None):
+    ...     a, b, categories = (Path(folder) / name for name in ("a.csv", "b.csv", "categories.json"))
+    ...     _ = categories.write_text('[{"name":"Housing"},{"name":"Transit"}]')
+    ...     header = "subject_term,Housing,Transit\\n"
+    ...     _ = a.write_text(header + "bus,,0.30")
+    ...     _ = b.write_text(header + "bus,0.1,NaN")
+    ...     violations = compare(a, b, categories, 0.01)
+    >>> violations
+    2
+    """
     category_names = load_category_names(categories_path)
     data_a = load_csv(csv_a, category_names)
     data_b = load_csv(csv_b, category_names)
@@ -77,7 +91,7 @@ def compare(csv_a: str, csv_b: str, categories_path: str, tol: float) -> int:
             print(f"  {s}")
 
     # --- Compare common subjects ---
-    category_violations: list[tuple[str, str, float, float, float]] = []
+    category_violations: list[tuple[str, str, float | None, float | None, float | None]] = []
     max_val_violations: list[tuple[str, float, float, float]] = []
     max_cat_violations: list[tuple[str, str, str]] = []
     for subject in sorted(common):
@@ -87,8 +101,8 @@ def compare(csv_a: str, csv_b: str, categories_path: str, tol: float) -> int:
         for name in category_names:
             val_a = row_a["categories"][name]
             val_b = row_b["categories"][name]
-            # Skip if either is missing
-            if val_a is None or val_b is None:
+            if val_a is None or val_b is None or not math.isfinite(val_a) or not math.isfinite(val_b):
+                category_violations.append((subject, name, val_a, val_b, None))
                 continue
             diff = abs(val_a - val_b)
             if diff > tol:
@@ -111,10 +125,13 @@ def compare(csv_a: str, csv_b: str, categories_path: str, tol: float) -> int:
     print(f"  max_val violations:     {len(max_val_violations)}")
     print(f"  max_cat violations:     {len(max_cat_violations)}")
     if category_violations:
-        print(f"\n=== Category value differences (>{tol}) ===")
+        print("\n=== Category score violations ===")
         print(f"  {'Subject':<40} {'Category':<30} {'CSV A':>10} {'CSV B':>10} {'Diff':>10}")
         for subject, name, va, vb, diff in category_violations:
-            print(f"  {subject:<40} {name:<30} {va:>10.6f} {vb:>10.6f} {diff:>10.6f}")
+            score_a = "missing" if va is None else f"{va:.6f}"
+            score_b = "missing" if vb is None else f"{vb:.6f}"
+            difference = "N/A" if diff is None else f"{diff:.6f}"
+            print(f"  {subject:<40} {name:<30} {score_a:>10} {score_b:>10} {difference:>10}")
     if max_val_violations:
         print(f"\n=== max_val differences (>{tol}) ===")
         print(f"  {'Subject':<40} {'CSV A':>10} {'CSV B':>10} {'Diff':>10}")
