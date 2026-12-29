@@ -21,6 +21,8 @@ const votesHeader =
   '_id,Term,Committee,Vote,Result,First Name,Last Name,Date/Time,Agenda Item #,Agenda Item Title,Motion Type,Vote Description\n';
 const voteRow =
   '1,2022-2026,City Council,Yes,"Carried, 20-5",Ada,Lovelace,2026-01-15 10:00 AM,2026.CC1.1,Agenda item,Adopt Item,Majority Required\n';
+const newTermVoteRow =
+  '1,2026-2030,City Council,No,"Lost, 5-20",Grace,Hopper,2027-01-15 10:00 AM,2027.CC1.1,New item,Adopt Item,Majority Required\n';
 
 it.each([
   { feed: 'empty', resources: [] },
@@ -79,7 +81,9 @@ const newTerm = {
   url: 'https://example.test/new-votes.csv',
 };
 
-function mockTermFiles(rows: { '2022-2026': string; '2026-2030': string }) {
+function mockTermFiles(rows: { '2022-2026'?: string; '2026-2030': string }) {
+  const votes =
+    rows['2022-2026'] === undefined ? [newTerm] : [newTerm, resource];
   const contacts = {
     ...resource,
     name: 'Contacts 2026-2030',
@@ -89,7 +93,7 @@ function mockTermFiles(rows: { '2022-2026': string; '2026-2030': string }) {
     async (key) => ({
       result: {
         last_refreshed: '',
-        resources: key === 'contacts' ? [contacts] : [newTerm, resource],
+        resources: key === 'contacts' ? [contacts] : votes,
       },
     }),
   );
@@ -133,22 +137,40 @@ it('imports contacts and past votes when a new term has only voting headers', as
   ).toEqual([{ term: '2022-2026', vote: 'Yes' }]);
 });
 
+it('drops votes before the cutoff even when their CSV is missing', async () => {
+  const db = createDB();
+  await db
+    .insertInto('RawVotes')
+    .values(rawVote({ term: '2018-2022' }))
+    .execute();
+  mockTermFiles({ '2022-2026': voteRow, '2026-2030': '' });
+
+  await RepopulateRawContactsAndVotes.run(db);
+
+  expect(await db.selectFrom('RawVotes').select('term').execute()).toEqual([
+    { term: '2022-2026' },
+  ]);
+});
+
 it.each([
   {
     term: '2022-2026',
-    rows: {
-      '2022-2026': '',
-      '2026-2030':
-        '1,2026-2030,City Council,No,"Lost, 5-20",Grace,Hopper,2027-01-15 10:00 AM,2027.CC1.1,New item,Adopt Item,Majority Required\n',
-    },
+    rows: { '2026-2030': newTermVoteRow },
+    error: 'Missing voting resource',
+  },
+  {
+    term: '2022-2026',
+    rows: { '2022-2026': '', '2026-2030': newTermVoteRow },
+    error: 'No votes found in CSV',
   },
   {
     term: '2026-2030',
     rows: { '2022-2026': voteRow, '2026-2030': '' },
+    error: 'No votes found in CSV',
   },
 ])(
-  'rolls back contacts and votes when $term loses its votes',
-  async ({ term, rows }) => {
+  'rolls back contacts and votes on $error for term $term',
+  async ({ term, rows, error }) => {
     const db = createDB();
     await insertVotesAndContacts(db, {
       contacts: [rawContact()],
@@ -160,10 +182,14 @@ it.each([
     const originalVotes = await votes.execute();
     const fetchDataset = mockTermFiles(rows);
 
-    await expect(RepopulateRawContactsAndVotes.run(db)).rejects.toThrow(
-      `No votes found in CSV for term ${term}`,
-    );
-    expect(fetchDataset).toHaveBeenCalledWith(newTerm.url);
+    await expect
+      .soft(RepopulateRawContactsAndVotes.run(db))
+      .rejects.toThrow(`${error} for term ${term}`);
+    if ('2022-2026' in rows) {
+      expect(fetchDataset).toHaveBeenCalledWith(newTerm.url);
+    } else {
+      expect(fetchDataset).not.toHaveBeenCalledWith(newTerm.url);
+    }
     expect(await contacts.execute()).toEqual(originalContacts);
     expect(await votes.execute()).toEqual(originalVotes);
   },

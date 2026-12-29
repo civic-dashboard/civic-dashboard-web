@@ -127,8 +127,14 @@ export class RepopulateRawContactsAndVotes {
     const termsWithVotes = await this.trx
       .selectFrom('RawVotes')
       .select('term')
+      .where('term', '>=', RepopulateRawContactsAndVotes.EARLIEST_VOTE_TERM)
       .distinct()
       .execute();
+    for (const { term } of termsWithVotes) {
+      if (!voteResources.some((resource) => resource.term === term)) {
+        throw new Error(`Missing voting resource for term ${term}`);
+      }
+    }
     await this.deleteAllRawVotes();
     for (const resource of voteResources) {
       console.log(`Processing votes for term ${resource.term}`);
