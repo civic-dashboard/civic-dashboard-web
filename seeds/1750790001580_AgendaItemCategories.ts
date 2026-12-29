@@ -10,6 +10,7 @@ export async function seed(db: Kysely<DB>): Promise<void> {
       eb
         .selectFrom('AgendaItemSubjectTerms as atst')
         .innerJoin('TagCategories as tc', 'atst.subjectTermSlug', 'tc.tagSlug')
+        .where('tc.category', '!=', 'Uncategorized')
         .select(['atst.agendaItemId', 'tc.category'])
         .distinct(),
     )
