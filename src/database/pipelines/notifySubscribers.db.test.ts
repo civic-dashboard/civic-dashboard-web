@@ -1,6 +1,7 @@
 import { sendSubscriptionUpdateEmail } from '@/backend/emails/sendSubscriptionUpdateEmail';
 import { createDB } from '@/database/kyselyDb';
 import { notifySubscribers } from '@/database/pipelines/notifySubscribers';
+import { insertAgendaItems } from '@/database/queries/agendaItems';
 import { subscribeToSearch } from '@/database/queries/subscriptions';
 import { agendaItem, insertAgendaItemRows } from '@/database/testDb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -56,6 +57,11 @@ describe('notifySubscribers', () => {
 
     await notifySubscribers(db);
 
+    const decisionBodies = sendEmail.mock.calls[0][0].props.decisionBodies;
+    expect(decisionBodies).toBeDefined();
+    expect(sendEmail.mock.calls[1][0].props.decisionBodies).toBe(
+      decisionBodies,
+    );
     expect(
       sentTo().sort((a, b) => String(a.to).localeCompare(String(b.to))),
     ).toEqual([
@@ -72,6 +78,33 @@ describe('notifySubscribers', () => {
     expect(adaEmail.idempotencyKey).toMatch(
       /^subscription-update\/\d{4}-\d{2}-\d{2}\/[0-9a-f]{64}$/,
     );
+    expect(await notificationSent()).toEqual([true, true]);
+  });
+
+  it.each([
+    { scenario: 'an insert', updates: [] },
+    {
+      scenario: 'an insert and an update to the item being emailed',
+      updates: [agendaItem({ agendaItemTitle: 'Updated title' })],
+    },
+  ])('defers new items during $scenario', async ({ updates }) => {
+    await insertAgendaItemRows(db, [agendaItem()]);
+    await subscribe('ada@example.com', '');
+    sendEmail.mockImplementationOnce(async () => {
+      await insertAgendaItems(db, [
+        ...updates,
+        agendaItem({ reference: '2026.CC1.2', agendaItemId: 2 }),
+      ]);
+    });
+
+    await notifySubscribers(db);
+    expect(await notificationSent()).toEqual([true, false]);
+
+    await notifySubscribers(db);
+    expect(sentTo()).toEqual([
+      { to: 'ada@example.com', references: ['2026.CC1.1'] },
+      { to: 'ada@example.com', references: ['2026.CC1.2'] },
+    ]);
     expect(await notificationSent()).toEqual([true, true]);
   });
 

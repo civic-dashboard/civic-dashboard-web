@@ -2,9 +2,11 @@ import { createHash } from 'node:crypto';
 import { Kysely } from 'kysely';
 import { DB } from '@/database/allDbTypes';
 import {
+  getPendingConsiderationIds,
   getSubscribersToNotify,
   setAgendaItemsToNotified,
 } from '@/database/queries/agendaItems';
+import { getDecisionBodies } from '@/database/queries/decisionBodies';
 import { sendSubscriptionUpdateEmail } from '@/backend/emails/sendSubscriptionUpdateEmail';
 import {
   areSearchFiltersIdentical,
@@ -22,7 +24,9 @@ const subscriptionUpdateKey = (runDate: string, email: string) =>
 export const notifySubscribers = async (db: Kysely<DB>) => {
   const runDate = new Date().toISOString().slice(0, 10);
   await db.transaction().execute(async (db) => {
-    const emailsToSend = await getSubscribersToNotify(db);
+    // Include unmatched items in this run, but leave later imports for the next one.
+    const pendingIds = await getPendingConsiderationIds(db);
+    const emailsToSend = await getSubscribersToNotify(db, pendingIds);
 
     const groupedBySubscriber = emailsToSend.reduce(
       (acc, next) => {
@@ -39,6 +43,7 @@ export const notifySubscribers = async (db: Kysely<DB>) => {
       `Sending emails to ${Object.keys(groupedBySubscriber).length} subscribers!`,
     );
 
+    const decisionBodies = await getDecisionBodies(db);
     for (const subscriberUpdates of Object.values(groupedBySubscriber)) {
       const dedupedFilters = subscriberUpdates
         .map((update) => ({
@@ -64,6 +69,7 @@ export const notifySubscribers = async (db: Kysely<DB>) => {
           unsubscribeToken: subscriberUpdates[0].unsubscribeToken,
           items: subscriberUpdates,
           filters: dedupedFilters,
+          decisionBodies,
         },
         idempotencyKey: subscriptionUpdateKey(
           runDate,
@@ -74,6 +80,6 @@ export const notifySubscribers = async (db: Kysely<DB>) => {
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
 
-    await setAgendaItemsToNotified(db);
+    await setAgendaItemsToNotified(db, pendingIds);
   });
 };

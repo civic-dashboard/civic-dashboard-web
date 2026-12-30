@@ -44,7 +44,7 @@ describe('GET /api/councillor-items', () => {
   it('returns the first page of 10 items, newest first, and the total in a header', async () => {
     const references = await insertItems();
 
-    const response = await get('contactSlug=ada-lovelace');
+    const response = await get('contactSlug=ada-lovelace&term=all');
     const body = (await response.json()) as { agendaItemNumber: string }[];
 
     expect(response.status).toBe(200);
@@ -57,7 +57,7 @@ describe('GET /api/councillor-items', () => {
   it('returns the remaining items on page 2', async () => {
     const references = await insertItems();
 
-    const response = await get('contactSlug=ada-lovelace&page=2');
+    const response = await get('contactSlug=ada-lovelace&page=2&term=all');
     const body = (await response.json()) as { agendaItemNumber: string }[];
 
     expect(body.map((item) => item.agendaItemNumber)).toEqual(
@@ -69,7 +69,9 @@ describe('GET /api/councillor-items', () => {
   it('accepts the largest page size, 100', async () => {
     await insertItems();
 
-    const response = await get('contactSlug=ada-lovelace&pageSize=100');
+    const response = await get(
+      'contactSlug=ada-lovelace&pageSize=100&term=all',
+    );
 
     expect(response.status).toBe(200);
     expect(await response.json()).toHaveLength(12);
@@ -78,7 +80,7 @@ describe('GET /api/councillor-items', () => {
   it('returns an empty list and a count of 0 for an unknown councillor', async () => {
     await insertItems();
 
-    const response = await get('contactSlug=nobody');
+    const response = await get('contactSlug=nobody&term=all');
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual([]);

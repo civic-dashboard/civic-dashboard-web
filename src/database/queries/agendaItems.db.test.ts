@@ -3,6 +3,7 @@ import { createDB } from '@/database/kyselyDb';
 import {
   getAgendaItemByReference,
   getMotionsWithVotesByReference,
+  getPendingConsiderationIds,
   getSubscribersToNotify,
   insertAgendaItems,
   insertAgendaItemSubjectTerms,
@@ -350,7 +351,7 @@ describe('setAgendaItemsToNotified', () => {
       .where('reference', '=', '2026.CC1.2')
       .execute();
 
-    await setAgendaItemsToNotified(db);
+    await setAgendaItemsToNotified(db, await getPendingConsiderationIds(db));
 
     expect(await considerations()).toMatchObject([
       { reference: '2026.CC1.1', notificationSent: true },
@@ -359,7 +360,7 @@ describe('setAgendaItemsToNotified', () => {
   });
 
   it('does nothing when there are no items', async () => {
-    await expect(setAgendaItemsToNotified(db)).resolves.toBeUndefined();
+    await expect(setAgendaItemsToNotified(db, [])).resolves.toBeUndefined();
   });
 });
 
@@ -419,6 +420,27 @@ describe('getMotionsWithVotesByReference', () => {
         vote,
       }),
     );
+
+  it('keeps a vote and voter name when the profile is missing', async () => {
+    const result = 'Carried, 2-0';
+    await insertVotesAndContacts(db, {
+      contacts: [rawContact()],
+      votes: [
+        rawVote({ result }),
+        rawVote({ result, contactName: 'Grace Hopper', contactSlug: 'grace' }),
+      ],
+    });
+
+    const [motion] = await getMotionsWithVotesByReference(db, '2026.CC1.1');
+    expect(motion).toMatchObject({
+      yesVotes: 2,
+      noVotes: 0,
+      votes: [
+        { contactSlug: 'ada-lovelace', value: 'Yes' },
+        { contactName: 'Grace Hopper', contactSlug: null, value: 'Yes' },
+      ],
+    });
+  });
 
   it('returns each motion, newest first, with its votes sorted by name', async () => {
     await insertVotesAndContacts(db, {
@@ -806,9 +828,24 @@ describe('getSubscribersToNotify', () => {
     ]);
 
   const matches = async () =>
-    (await getSubscribersToNotify(db))
+    (await getSubscribersToNotify(db, await getPendingConsiderationIds(db)))
       .map(({ email, reference }) => `${email} ${reference}`)
       .sort();
+
+  it('skips later imports even when they share an agenda item ID', async () => {
+    await subscribeToSearch(db, {
+      email: 'all@example.com',
+      textQuery: '',
+      tags: [],
+      decisionBodyIds: [],
+    });
+    await insertAgendaItemRows(db, [agendaItem()]);
+    const pendingIds = await getPendingConsiderationIds(db);
+    await insertAgendaItemRows(db, [agendaItem({ meetingId: 2 })]);
+
+    const matches = await getSubscribersToNotify(db, pendingIds);
+    expect(matches.map((item) => item.meetingId)).toEqual([1]);
+  });
 
   it('pairs each new item with every subscriber whose search matches it', async () => {
     await insertItems();
@@ -854,7 +891,8 @@ describe('getSubscribersToNotify', () => {
       decisionBodyIds: [],
     });
 
-    expect(await getSubscribersToNotify(db)).toEqual([
+    const pendingIds = await getPendingConsiderationIds(db);
+    expect(await getSubscribersToNotify(db, pendingIds)).toEqual([
       expect.objectContaining({
         reference: '2026.CC1.1',
         meetingDate: Date.UTC(2026, 0, 15, 15),
@@ -921,6 +959,6 @@ describe('getSubscribersToNotify', () => {
       decisionBodyIds: [],
     });
 
-    expect(await getSubscribersToNotify(db)).toEqual([]);
+    expect(await matches()).toEqual([]);
   });
 });
