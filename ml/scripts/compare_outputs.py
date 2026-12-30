@@ -14,21 +14,27 @@ import math
 import sys
 from pathlib import Path
 
-def load_category_names(categories_path: str) -> list[str]:
-    """Read the categories JSON and return the list of `name` fields."""
+def load_category_names(categories_path: str) -> dict[str, str]:
+    """
+    Read the categories JSON and return each `name`, keyed by `slug`.
+    The dev categories have no slugs, so they are keyed by `name`.
+    """
     with open(categories_path, "r") as f:
         categories = json.load(f)
-    return [c["name"] for c in categories]
+    return {c.get("slug", c["name"]): c["name"] for c in categories}
 
-def load_csv(path: str, category_names: list[str]) -> dict[str, dict]:
+def load_csv(path: str, category_names: dict[str, str]) -> dict[str, dict]:
     """
     Load a CSV into a dict keyed by subject_term.
+    The notebook labels categories by name and the Modal app by slug. Both are
+    returned under the keys of `category_names`.
     Each value is a dict with:
-      - categories: {category_name: float | None}
+      - categories: {category_key: float | None}
       - max_val: float | None
       - max_cat: str | None
     """
     rows_by_subject: dict[str, dict] = {}
+    keys_by_name = {name: key for key, name in category_names.items()}
     with open(path, "r", newline="") as f:
         reader = csv.DictReader(f)
         for row in reader:
@@ -36,19 +42,20 @@ def load_csv(path: str, category_names: list[str]) -> dict[str, dict]:
             if subject is None:
                 continue
             categories: dict[str, float | None] = {}
-            for name in category_names:
-                raw = row.get(name, "")
+            for key, name in category_names.items():
+                raw = row.get(key, row.get(name, ""))
                 if raw is None or raw.strip() == "":
-                    categories[name] = None
+                    categories[key] = None
                 else:
                     try:
-                        categories[name] = float(raw)
+                        categories[key] = float(raw)
                     except ValueError:
-                        categories[name] = None
+                        categories[key] = None
             max_val_raw = row.get("max_val", "")
             max_val = None if max_val_raw is None or max_val_raw.strip() == "" else float(max_val_raw)
             max_cat_raw = row.get("max_cat", "")
             max_cat = None if max_cat_raw is None else max_cat_raw.strip()
+            max_cat = keys_by_name.get(max_cat, max_cat)
             rows_by_subject[subject] = {
                 "categories": categories,
                 "max_val": max_val,

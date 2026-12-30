@@ -1,7 +1,7 @@
 import { buildCategoryMapping } from '@/scripts/generateCategoryMapping';
 import { describe, expect, it } from 'vitest';
 
-const categories = new Set(['Biking', 'Traffic']);
+const categories = new Set(['biking', 'traffic']);
 const row = (subject_term: string, max_cat: string) => ({
   subject_term,
   max_cat,
@@ -10,14 +10,14 @@ const row = (subject_term: string, max_cat: string) => ({
 describe('buildCategoryMapping', () => {
   it('gives each term its category and the forms stored in the database', () => {
     const { entries } = buildCategoryMapping(
-      [row('Bike Lanes', 'Biking')],
+      [row('Bike Lanes', 'biking')],
       categories,
     );
 
     expect(entries).toEqual([
       {
         tagRaw: 'Bike Lanes',
-        category: 'Biking',
+        category: 'biking',
         tagNormalized: 'Bike Lanes',
         tagSlug: 'bike-lanes',
       },
@@ -39,7 +39,7 @@ describe('buildCategoryMapping', () => {
 
   it('keeps one entry when terms share a category and a slug', () => {
     const { entries, duplicates } = buildCategoryMapping(
-      [row('metis', 'Traffic'), row('métis', 'Traffic')],
+      [row('metis', 'traffic'), row('métis', 'traffic')],
       categories,
     );
 
@@ -48,7 +48,7 @@ describe('buildCategoryMapping', () => {
   });
 
   it('ignores rows with no subject term', () => {
-    const { entries } = buildCategoryMapping([row('', 'Biking')], categories);
+    const { entries } = buildCategoryMapping([row('', 'biking')], categories);
 
     expect(entries).toEqual([]);
   });

@@ -63,7 +63,7 @@ class Classifier:
         categories: list[dict],
     ) -> list[dict]:
         print(f"Running classification for {len(terms)} terms")
-        categories_short = [cat['name'] for cat in categories]
+        category_slugs = [cat['slug'] for cat in categories]
         categories_verbose = [cat['name'] + ': ' + cat['description'] for cat in categories]
 
         # 1. Contextualize + infer
@@ -79,11 +79,11 @@ class Classifier:
         rows = []
         for result, original_term in zip(results, terms):
             score_map = dict(zip(result['labels'], result['scores']))
-            row = {short: score_map[verbose]
-                   for short, verbose in zip(categories_short, categories_verbose)}
+            row = {slug: score_map[verbose]
+                   for slug, verbose in zip(category_slugs, categories_verbose)}
             row['subject_term'] = original_term
-            row['max_val'] = max(row[c] for c in categories_short)
-            row['max_cat'] = max(categories_short, key=lambda c: row[c])
+            row['max_val'] = max(row[c] for c in category_slugs)
+            row['max_cat'] = max(category_slugs, key=lambda c: row[c])
             rows.append(row)
 
         return rows
@@ -169,8 +169,8 @@ def main(terms_file: str, categories_file: str = "inputs/categories.json", post_
     results = run_post_processing(post_processing_rules, results)
 
     # Write CSV
-    categories_short = [cat["name"] for cat in categories]
-    fieldnames = ['subject_term'] + categories_short + ['max_val', 'max_cat']
+    category_slugs = [cat["slug"] for cat in categories]
+    fieldnames = ['subject_term'] + category_slugs + ['max_val', 'max_cat']
     with open(output, 'w', newline='', encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()

@@ -5,6 +5,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@ml': fileURLToPath(new URL('./ml', import.meta.url)),
     },
   },
   test: {
