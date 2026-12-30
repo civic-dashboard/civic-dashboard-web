@@ -8,7 +8,6 @@ import {
   CardHeader,
 } from '@/components/ui/card';
 import Link from 'next/link';
-import advancedSearch from '@/app/labs/advanced-search/screenshot.png';
 import unifiedSearch from '@/app/labs/unified-search/screenshot.png';
 import interactiveTags from '@/app/labs/interactive-tags/screenshot.png';
 import { ExternalLink } from '@/components/ExternalLink';
@@ -64,13 +63,6 @@ export default function About() {
         </section>
 
         <section className="flex flex-col sm:grid sm:grid-cols-2 gap-4">
-          <LabCard
-            title="Advanced Search"
-            internalHref="/labs/advanced-search"
-            description="The first version of agenda item search incorporating AI summaries and fuzzy search."
-            imageSrc={advancedSearch.src}
-            imageAlt="Screenshot of a search page with a search for bikes and agenda item results with AI summaries."
-          />
           <LabCard
             title="Unified Search"
             internalHref="/labs/unified-search"
