@@ -134,13 +134,14 @@ export class RepopulateRawContactsAndVotes {
       });
     }
     const availableTerms = voteResources.map(({ term }) => term);
-    const missingTerms = await this.trx
+    const previousTerms = await this.trx
       .selectFrom('RawVotes')
       .select('term')
-      .where('term', 'not in', availableTerms)
       .distinct()
       .execute();
-    for (const { term } of missingTerms) {
+    const termsWithVotes = new Set(previousTerms.map(({ term }) => term));
+    for (const term of termsWithVotes) {
+      if (availableTerms.includes(term)) continue;
       console.error(`Missing voting resource for term ${term}`);
     }
     await this.trx
@@ -152,9 +153,12 @@ export class RepopulateRawContactsAndVotes {
       const requestStream = await this.openDataClient.fetchDataset(
         resource.url,
       );
-      await this.bulkInsertRawVotes(
+      const insertedVotes = await this.bulkInsertRawVotes(
         formatVoteCsvStream(resource.term, requestStream),
       );
+      if (!insertedVotes && termsWithVotes.has(resource.term)) {
+        throw new Error(`No votes found in CSV for term ${resource.term}`);
+      }
     }
   }
 
@@ -173,12 +177,15 @@ export class RepopulateRawContactsAndVotes {
   }
 
   private async bulkInsertRawVotes(rowStream: AsyncIterable<InsertRawVote>) {
+    let insertedVotes = false;
     for await (const batch of asBatches(
       rowStream,
       RepopulateRawContactsAndVotes.BATCH_SIZE,
     )) {
       await this.trx.insertInto('RawVotes').values(batch).execute();
+      insertedVotes = true;
     }
+    return insertedVotes;
   }
 
   private async deleteAllRawContacts() {
