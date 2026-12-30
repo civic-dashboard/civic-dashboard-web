@@ -306,14 +306,17 @@ export default function AgendaItemResults({
   contactSlug,
   currentPage,
   term,
+  showTermSelector = true,
   //searchTerm = '',
 }: {
   contactSlug: string;
   currentPage: number;
   term: VoteTerm;
+  showTermSelector?: boolean;
   //searchTerm?: string;
 }) {
-  const safeCurrentPage = currentPage <= 0 ? 1 : currentPage;
+  // Also false for NaN, which is what a non-numeric ?page= parses to.
+  const safeCurrentPage = currentPage >= 1 ? currentPage : 1;
 
   const pageSize = 10; // make this dynamic based on user selection
 
@@ -393,7 +396,9 @@ export default function AgendaItemResults({
               <>Invalid page.</>
             ))}
         </div>
-        <TermSelector contactSlug={contactSlug} term={term} />
+        {showTermSelector && (
+          <TermSelector contactSlug={contactSlug} term={term} />
+        )}
       </div>
       {isLoading ? (
         <div className="text-center py-8 text-gray-500">

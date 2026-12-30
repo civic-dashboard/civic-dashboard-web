@@ -8,10 +8,12 @@ export default function CouncillorVoteContent({
   contactSlug,
   currentPage,
   term,
+  showTermSelector = true,
 }: {
   contactSlug: string;
   currentPage: number;
   term: VoteTerm;
+  showTermSelector?: boolean;
 }) {
   //const [searchTerm, setSearchTerm] = useState(''); // frontend search removed with Issue #238
 
@@ -30,6 +32,7 @@ export default function CouncillorVoteContent({
         //searchTerm={searchTerm}
         contactSlug={contactSlug}
         term={term}
+        showTermSelector={showTermSelector}
       />
     </>
   );

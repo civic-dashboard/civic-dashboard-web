@@ -7,25 +7,29 @@ import { ExternalLink } from '@/components/ExternalLink';
 type SharedBioInfo = {
   photoUrl: string | null;
   contactName: string;
-  email: string;
+  email: string | null;
   phone: string | null;
+  // Set for people who have left council: the last term they voted in
+  formerTerm?: string;
 };
 
 type CouncillorBioInfo = SharedBioInfo & {
   role: 'Councillor';
-  wardName: string;
-  wardId: string;
+  wardName: string | null;
+  wardId: string | null;
 };
 
 type MayorBioInfo = SharedBioInfo & {
   role: 'Mayor';
 };
 
+export type ContactBioInfo = CouncillorBioInfo | MayorBioInfo;
+
 export default function ContactBio({
   contact,
   committees,
 }: {
-  contact: CouncillorBioInfo | MayorBioInfo;
+  contact: ContactBioInfo;
   committees: { decisionBodyId: number; decisionBodyName: string }[];
 }) {
   const [showFallbackAvatar, setShowFallbackAvatar] = useState(
@@ -62,7 +66,13 @@ export default function ContactBio({
         <div className="space-y-4 text-center md:text-left">
           <h1 className="text-3xl font-bold">{contact.contactName}</h1>
           <div className="md:space-y-1">
-            {contact.role === 'Councillor' && (
+            {contact.formerTerm && (
+              <p>
+                Former {contact.role === 'Mayor' ? 'Mayor' : 'Councillor'}, last
+                served in the {contact.formerTerm} term
+              </p>
+            )}
+            {contact.role === 'Councillor' && !contact.formerTerm && (
               <p>
                 <ExternalLink
                   href={councillorProfileURL}
@@ -72,14 +82,14 @@ export default function ContactBio({
                 </ExternalLink>
               </p>
             )}
-            {contact.role === 'Councillor' && (
+            {contact.role === 'Councillor' && contact.wardName && (
               <p>
                 <ExternalLink href={wardURL} className="classic-link">
                   Ward {contact.wardId}, {contact.wardName}
                 </ExternalLink>
               </p>
             )}
-            {contact.role === 'Mayor' && (
+            {contact.role === 'Mayor' && !contact.formerTerm && (
               <p>
                 <ExternalLink
                   href="https://www.toronto.ca/city-government/council/office-of-the-mayor/"
@@ -89,15 +99,21 @@ export default function ContactBio({
                 </ExternalLink>
               </p>
             )}
-            {contact.role === 'Mayor' && <p>Mayor of Toronto</p>}
+            {contact.role === 'Mayor' && !contact.formerTerm && (
+              <p>Mayor of Toronto</p>
+            )}
           </div>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 md:gap-y-1 text-left">
-            <dt className="font-bold">Email</dt>
-            <dd>
-              <a className="classic-link" href={`mailto:${contact.email}`}>
-                {contact.email}
-              </a>
-            </dd>
+            {contact.email && (
+              <>
+                <dt className="font-bold">Email</dt>
+                <dd>
+                  <a className="classic-link" href={`mailto:${contact.email}`}>
+                    {contact.email}
+                  </a>
+                </dd>
+              </>
+            )}
 
             {contact.phone && (
               <>
