@@ -1,6 +1,6 @@
 name: Alert on workflow failure
 
-# Posts to Slack when a critical workflow fails, so failures don't go unnoticed.
+# Posts to Slack when a critical workflow fails, and again when it recovers.
 # Note: workflow_run only fires for this file as it exists on the default branch.
 on:
   workflow_run:
@@ -20,11 +20,11 @@ permissions:
 jobs:
   alert:
     # Keep in sync with FAILED_CONCLUSIONS in the script below.
-    if: ${{ contains(fromJSON('["failure", "timed_out", "startup_failure"]'), github.event.workflow_run.conclusion) }}
+    if: ${{ contains(fromJSON('["success", "failure", "timed_out", "startup_failure"]'), github.event.workflow_run.conclusion) }}
     runs-on: ubuntu-latest
-    name: Alert on failure
+    name: Alert on failure or recovery
     steps:
-      - name: Post failure to Slack
+      - name: Post failure or recovery to Slack
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_ALERTS }}
@@ -52,6 +52,80 @@ jobs:
             // The hourly streak only tracks main; manual runs from other branches don't alert.
             if (isHourly && run.head_branch !== 'main') {
               core.info(`${run.name} failed on ${run.head_branch}, not main; skipping.`);
+              return;
+            }
+
+            if (run.conclusion === 'success') {
+              let streak = 0;
+              let known = true;
+              try {
+                // Re-runs: stay quiet if this run had already succeeded once.
+                let failedAttempt = false;
+                for (let n = run.run_attempt - 1; n >= 1; n--) {
+                  const { data: previous } = await github.rest.actions.getWorkflowRunAttempt({
+                    owner, repo, run_id: run.id, attempt_number: n,
+                  });
+                  if (previous.conclusion === 'success') return;
+                  if (FAILED_CONCLUSIONS.includes(previous.conclusion)) failedAttempt = true;
+                }
+                if (failedAttempt) streak++;
+
+                let reached = false;
+                outer: for await (const { data: runs } of github.paginate.iterator(
+                  github.rest.actions.listWorkflowRuns,
+                  {
+                    owner, repo, workflow_id: run.workflow_id, branch: run.head_branch,
+                    status: 'completed', per_page: 100,
+                  },
+                )) {
+                  for (const r of runs) {
+                    const failed = FAILED_CONCLUSIONS.includes(r.conclusion);
+                    if (r.id === run.id) {
+                      reached = true;
+                    } else if (!reached) {
+                      // A newer result supersedes this one.
+                      if (failed || r.conclusion === 'success') return;
+                    } else if (failed) {
+                      streak++;
+                    } else if (r.conclusion === 'success') {
+                      break outer;
+                    }
+                  }
+                }
+              } catch (error) {
+                known = false;
+                core.warning(`Could not read the run history: ${error.message}`);
+              }
+
+              // Only announce recovery if the failures were enough to trigger an alert.
+              // With unknown history, post anyway rather than miss a recovery.
+              if (known && streak < (isHourly ? THRESHOLD : 1)) return;
+
+              const status = known ? '✅ Recovered' : '✅ Succeeded (history unavailable)';
+              // Same keys as the failure alert, as the Slack workflow expects them all.
+              const variables = {
+                status,
+                workflow: run.name,
+                run_url: run.html_url,
+                failed_step: 'none',
+                failing_since: 'none',
+                fail_count: known ? String(streak) : 'unknown',
+                commit_sha: run.head_sha.slice(0, 7),
+                commit_message: run.head_commit?.message.split('\n')[0] ?? 'none',
+                commit_author: run.head_commit?.author?.name ?? 'none',
+                trigger: run.event,
+                branch: run.head_branch,
+                actor: run.event === 'schedule'
+                  ? 'GitHub'
+                  : (run.triggering_actor ?? run.actor)?.login ?? 'none',
+              };
+              const message = `${status}: ${run.name}\nBranch: ${run.head_branch}\n${run.html_url}`;
+              const res = await fetch(process.env.SLACK_WEBHOOK_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...variables, message }),
+              });
+              if (!res.ok) core.setFailed(`Slack webhook returned ${res.status}: ${await res.text()}`);
               return;
             }
 
