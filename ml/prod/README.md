@@ -22,4 +22,13 @@ uv run modal run app.py \
   --post-rules-file inputs/post-processing-rules.json
 ```
 
-The output will be written to `results.csv`.
+The output will be written to `results.csv`. Its score columns and `max_cat` use category slugs.
+
+## Categories
+
+`inputs/categories.json` is shared by this app, the classification workflow and the site (`src/constants/categories.ts`). Each category has:
+- `slug` - identifies the category in the database, URLs and post-processing rules. Slugs must never change, because stored rows, shared links and subscriptions refer to them.
+- `name` - the display name. Changing it doesn't affect stored data, but the classifier's prompt includes it, so scores may shift in later runs.
+- `description` - tells the classifier what belongs in the category.
+
+The notebook has its own copy in `ml/dev/input/`. Changing that copy doesn't affect production.

@@ -20,6 +20,7 @@ import { processSubjectTerms } from '@/database/pipelines/textParseUtils';
 const UNCATEGORIZED = 'Uncategorized';
 
 type Category = {
+  slug: string;
   name: string;
   description: string;
 };
@@ -126,7 +127,7 @@ async function generateCategoryMappingFile(
   const categoriesJson = JSON.parse(
     fs.readFileSync(categoriesPath, 'utf-8'),
   ) as Category[];
-  const validCategories = new Set(categoriesJson.map((c) => c.name));
+  const validCategories = new Set(categoriesJson.map((c) => c.slug));
 
   // Parse CSV
   const records: CsvRow[] = [];

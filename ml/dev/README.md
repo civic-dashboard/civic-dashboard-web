@@ -3,7 +3,7 @@
 This directory contains all development artifacts:
 - `subject-terms-categorization.ipynb` - Jupyter notebook for development and testing
 - `input/subject_terms.txt` - a dump of all known subject terms
-- `input/categories.json` - name and description for every category
+- `input/categories.json` - name and description for every category. The production copy is separate, see [ml/prod/README.md](../prod/README.md#categories)
 - `input/GT-TAH-June8.csv` - ground truth, manually created dataset for validation
 
 ### Updating Subject Terms
