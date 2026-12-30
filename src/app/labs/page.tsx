@@ -10,6 +10,7 @@ import {
 import Link from 'next/link';
 import advancedSearch from '@/app/labs/advanced-search/screenshot.png';
 import unifiedSearch from '@/app/labs/unified-search/screenshot.png';
+import categories from '@/app/labs/categories/screenshot.png';
 import interactiveTags from '@/app/labs/interactive-tags/screenshot.png';
 import { ExternalLink } from '@/components/ExternalLink';
 
@@ -77,6 +78,13 @@ export default function About() {
             description="A UI prototype exploring combining all our information on the home page."
             imageSrc={unifiedSearch.src}
             imageAlt="Screenshot of a search page with 'Hot Topics' and 'Trending Items' sections"
+          />
+          <LabCard
+            title="Agenda Item Categories"
+            internalHref="/labs/categories"
+            description="A tool for contributors to compare the new agenda item categories with the current tags."
+            imageSrc={categories.src}
+            imageAlt="Screenshot of a table counting agenda items by tag and category, shaded by percentage."
           />
           <LabCard
             title="Interactive Tag Categorization"
