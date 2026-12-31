@@ -13,6 +13,7 @@ import { Chip } from '@/components/ui/chip';
 import Link from 'next/link';
 import { cn } from '@/components/ui/utils';
 import { formatAgendaItemStatus } from '@/logic/strings';
+import { VoteTerm, voteTermOptions } from '@/logic/voteTerm';
 
 const AgendaItemCard = memo(function AgendaItemCard({
   item,
@@ -156,6 +157,48 @@ function usePagination(
   };
 }
 
+function TermSelector({
+  contactSlug,
+  term,
+}: {
+  contactSlug: string;
+  term: VoteTerm;
+}) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const setTerm = (newTerm: VoteTerm) => {
+    const params = new URLSearchParams(searchParams);
+    params.set('term', newTerm);
+    // The new term has its own pages, so start from the first one.
+    params.delete('page');
+    router.push(`/councillors/${contactSlug}/?${params.toString()}`, {
+      scroll: false,
+    });
+  };
+
+  return (
+    <div
+      role="group"
+      aria-label="Council term"
+      className="flex items-center gap-x-1"
+    >
+      <span className="text-sm text-gray-500 mr-1">Term:</span>
+      {voteTermOptions.map((option) => (
+        <Button
+          key={option.term}
+          onClick={() => setTerm(option.term)}
+          variant={option.term === term ? 'default' : 'ghost'}
+          size="sm"
+          aria-pressed={option.term === term}
+        >
+          {option.label}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
 interface PaginationProps {
   currentPage: number;
   totalPages: number;
@@ -262,10 +305,12 @@ const Pagination: React.FC<PaginationProps> = ({
 export default function AgendaItemResults({
   contactSlug,
   currentPage,
+  term,
   //searchTerm = '',
 }: {
   contactSlug: string;
   currentPage: number;
+  term: VoteTerm;
   //searchTerm?: string;
 }) {
   const safeCurrentPage = currentPage <= 0 ? 1 : currentPage;
@@ -274,6 +319,7 @@ export default function AgendaItemResults({
 
   const [pageAgendaItems, setPageAgendaItems] = useState<AgendaItem[]>([]);
   const [agendaItemCount, setAgendaItemCount] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
 
   /*
   const tidySearchQuery = searchTerm.toLocaleLowerCase().trim();
@@ -302,40 +348,59 @@ export default function AgendaItemResults({
   } = usePagination(safeCurrentPage, agendaItemCount, contactSlug, 10);
 
   useEffect(() => {
+    // Ignore a response that arrives after the page or term has changed.
+    let isCurrent = true;
     const res = async () => {
+      setIsLoading(true);
       setPageAgendaItems([]);
       const response = await fetch(
-        `/api/councillor-items?contactSlug=${contactSlug}&page=${safeCurrentPage}&pageSize=${pageSize}`,
+        `/api/councillor-items?contactSlug=${contactSlug}&page=${safeCurrentPage}&pageSize=${pageSize}&term=${term}`,
         {
           method: 'GET',
         },
       );
       const itemCount = Number(response.headers.get('agenda-item-count'));
-      const newAgendaItems = (await response.json()) as AgendaItem[];
-      if (!newAgendaItems || !itemCount) return;
+      const newAgendaItems = response.ok
+        ? ((await response.json()) as AgendaItem[])
+        : [];
+      if (!isCurrent) return;
 
-      if (itemCount && itemCount > 0) setAgendaItemCount(itemCount);
-
+      setAgendaItemCount(itemCount || 0);
       setPageAgendaItems(newAgendaItems);
+      setIsLoading(false);
     };
     res();
-  }, [safeCurrentPage, contactSlug]);
+    return () => {
+      isCurrent = false;
+    };
+  }, [safeCurrentPage, contactSlug, term]);
+
+  const termLabel = voteTermOptions.find(
+    (option) => option.term === term,
+  )?.label;
 
   return (
     <div>
-      {totalItems > 0 ? (
+      <div className="flex flex-wrap justify-between items-center gap-2 mt-8 mb-4">
+        <div className="text-sm text-gray-500">
+          {!isLoading &&
+            totalItems > 0 &&
+            (totalItems >= startIndex ? (
+              <>
+                Showing {startIndex}-{endIndex} of {totalItems} results
+              </>
+            ) : (
+              <>Invalid page.</>
+            ))}
+        </div>
+        <TermSelector contactSlug={contactSlug} term={term} />
+      </div>
+      {isLoading ? (
+        <div className="text-center py-8 text-gray-500">
+          Loading agenda items...
+        </div>
+      ) : totalItems > 0 ? (
         <>
-          <div className="flex justify-between items-center mt-8 mb-4">
-            <div className="text-sm text-gray-500">
-              {totalItems >= startIndex ? (
-                <>
-                  Showing {startIndex}-{endIndex} of {totalItems} results
-                </>
-              ) : (
-                <>Invalid page.</>
-              )}
-            </div>
-          </div>
           <div>
             {pageAgendaItems && totalItems >= startIndex ? (
               pageAgendaItems.map((item) => (
@@ -349,11 +414,11 @@ export default function AgendaItemResults({
           </div>
         </>
       ) : (
-        <>
-          <div className="text-center py-8 text-gray-500">
-            Loading agenda items...
-          </div>
-        </>
+        <div className="text-center py-8 text-gray-500">
+          {term === 'all'
+            ? 'No votes found.'
+            : `No votes found in the ${termLabel} term.`}
+        </div>
       )}
 
       <Pagination

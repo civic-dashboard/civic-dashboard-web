@@ -31,6 +31,8 @@ describe('GET /api/councillor-items', () => {
     ['contactSlug=x&pageSize=101', /^Invalid page size:/],
     ['contactSlug=x&pageSize=abc', /^Invalid page size: abc/],
     ['contactSlug=x&pageSize=1.5', /^Invalid page size: 1\.5/],
+    ['contactSlug=x&term=', /^Invalid term:/],
+    ['contactSlug=x&term=2018-2022', /^Invalid term:/],
     ['page=1', /^Missing required parameter: contactSlug$/],
     ['contactSlug=', /^Missing required parameter: contactSlug$/],
   ])('returns 422 for %s', async (query, message) => {
@@ -53,13 +55,19 @@ describe('GET /api/councillor-items', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(items);
     expect(response.headers.get('agenda-item-count')).toBe('42');
-    expect(getItems).toHaveBeenCalledWith('jane-doe', 2, 5);
+    expect(getItems).toHaveBeenCalledWith('jane-doe', 2, 5, '2026-2030');
   });
 
-  it('uses page 1 and page size 10 when they are not given', async () => {
+  it('uses page 1, page size 10 and the current term when they are not given', async () => {
     await get('contactSlug=jane-doe');
 
-    expect(getItems).toHaveBeenCalledWith('jane-doe', 1, 10);
+    expect(getItems).toHaveBeenCalledWith('jane-doe', 1, 10, '2026-2030');
+  });
+
+  it('passes the term through', async () => {
+    await get('contactSlug=jane-doe&term=2022-2026');
+
+    expect(getItems).toHaveBeenCalledWith('jane-doe', 1, 10, '2022-2026');
   });
 
   describe('when the query fails', () => {

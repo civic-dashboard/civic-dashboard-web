@@ -107,6 +107,7 @@ describe('getCouncillorItemsPaginated', () => {
       'ada-lovelace',
       1,
       10,
+      'all',
     );
 
     expect(Number(count)).toBe(2);
@@ -167,6 +168,7 @@ describe('getCouncillorItemsPaginated', () => {
       'ada-lovelace',
       page,
       1,
+      'all',
     );
 
     expect(items.map((item) => item.agendaItemNumber)).toEqual(expected);
@@ -180,6 +182,7 @@ describe('getCouncillorItemsPaginated', () => {
       'alan-turing',
       1,
       10,
+      'all',
     );
 
     expect(items).toEqual([]);
@@ -196,7 +199,7 @@ describe('getCouncillorItemsPaginated', () => {
     await insertFixtures();
 
     expect(
-      await getCouncillorItemsPaginated(contactSlug, page, pageSize),
+      await getCouncillorItemsPaginated(contactSlug, page, pageSize, 'all'),
     ).toEqual([[], 0]);
   });
 });

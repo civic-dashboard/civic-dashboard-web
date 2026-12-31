@@ -1,13 +1,25 @@
 import { createDB } from '@/database/kyselyDb';
-import { Kysely, sql } from 'kysely';
+import { ExpressionBuilder, Kysely, sql } from 'kysely';
 import { DB } from '@/database/allDbTypes';
 import { AgendaItem } from '@/app/councillors/[contactSlug]/types/index';
+import { getVoteTermDates, VoteTerm } from '@/logic/voteTerm';
+
+// Keeps only motions voted on during the given term.
+function motionInTerm(eb: ExpressionBuilder<DB, 'Motions'>, term: VoteTerm) {
+  const { start, end } = getVoteTermDates(term);
+  const motionDate = sql<string>`LEFT("Motions"."dateTime", 10)`;
+  return eb.and([
+    ...(start ? [eb(motionDate, '>=', start)] : []),
+    ...(end ? [eb(motionDate, '<', end)] : []),
+  ]);
+}
 
 // return agenda items, and the count
 export async function getCouncillorItemsPaginated(
   contactSlug: string,
   page: number,
   pageSize: number,
+  term: VoteTerm,
 ): Promise<[AgendaItem[], number]> {
   let agendaItemsResult: AgendaItem[] = [];
 
@@ -27,8 +39,13 @@ export async function getCouncillorItemsPaginated(
     contactSlug,
     page,
     pageSize,
+    term,
   );
-  const itemCountObj = await getTotalAgendaItemsForContact(db, contactSlug);
+  const itemCountObj = await getTotalAgendaItemsForContact(
+    db,
+    contactSlug,
+    term,
+  );
   const itemCount = itemCountObj[0]['itemCount'];
 
   return [agendaItemsResult, itemCount];
@@ -37,9 +54,15 @@ export async function getCouncillorItemsPaginated(
 async function getTotalAgendaItemsForContact(
   db: Kysely<DB>,
   contactSlug: string,
+  term: VoteTerm,
 ): Promise<{ itemCount: number }[]> {
   const agendaItemCount = db
     .selectFrom('Votes')
+    .innerJoin('Motions', (eb) =>
+      eb
+        .onRef('Votes.agendaItemNumber', '=', 'Motions.agendaItemNumber')
+        .onRef('Votes.motionId', '=', 'Motions.motionId'),
+    )
     // Ensure we only count items that have TMMIS data (summaries)
     .innerJoin('RawAgendaItemConsiderations', (eb) =>
       eb.onRef(
@@ -55,6 +78,7 @@ async function getTotalAgendaItemsForContact(
         .distinct()
         .as('itemCount'),
     ])
+    .where((eb) => motionInTerm(eb, term))
     .execute();
   return agendaItemCount;
 }
@@ -64,6 +88,7 @@ async function getVotesByAgendaItemsForContact(
   contactSlug: string,
   page: number,
   pageSize: number,
+  term: VoteTerm,
 ): Promise<AgendaItem[]> {
   const agendaItemsLimited = db
     .selectFrom((eb) =>
@@ -91,6 +116,7 @@ async function getVotesByAgendaItemsForContact(
         )
         .select(['Votes.agendaItemNumber', 'Motions.dateTime'])
         .where('Votes.contactSlug', '=', contactSlug)
+        .where((eb) => motionInTerm(eb, term))
         .distinctOn('AgendaItems.agendaItemNumber')
         .orderBy('AgendaItems.agendaItemNumber')
         .orderBy('Motions.dateTime', 'desc')
