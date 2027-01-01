@@ -65,7 +65,11 @@ jobs:
                   const { data } = await github.rest.actions.listArtifactsForRepo({
                     owner, repo, name, per_page: 100,
                   });
-                  return Math.max(0, ...data.artifacts.map((a) => Date.parse(a.created_at)));
+                  // Ignore markers uploaded by runs from forks.
+                  const own = data.artifacts.filter(
+                    (a) => a.workflow_run?.head_repository_id === a.workflow_run?.repository_id,
+                  );
+                  return Math.max(0, ...own.map((a) => Date.parse(a.created_at)));
                 };
                 const alerted = await latest(`alerted-${key}`);
                 if (alerted === 0 || (await latest(`recovered-${key}`)) >= alerted) return;
@@ -75,7 +79,7 @@ jobs:
                   github.rest.actions.listWorkflowRuns,
                   {
                     owner, repo, workflow_id: run.workflow_id, branch: run.head_branch,
-                    status: 'completed', per_page: 100,
+                    status: 'completed', created: `>=${run.created_at}`, per_page: 100,
                   },
                 )) {
                   for (const r of runs) {
@@ -247,7 +251,7 @@ jobs:
 
       - name: Upload marker
         if: steps.notify.outputs.marker != ''
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: ${{ steps.notify.outputs.marker }}
           path: marker.txt
