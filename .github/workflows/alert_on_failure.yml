@@ -25,6 +25,7 @@ jobs:
     name: Alert on failure or recovery
     steps:
       - name: Post failure or recovery to Slack
+        id: notify
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_ALERTS }}
@@ -48,6 +49,8 @@ jobs:
             const run = context.payload.workflow_run;
             const { owner, repo } = context.repo;
             const isHourly = HOURLY_WORKFLOWS.includes(run.name);
+            // Artifact names can't contain characters such as '/'.
+            const key = `${run.workflow_id}-${encodeURIComponent(run.head_branch)}`;
 
             // The hourly streak only tracks main; manual runs from other branches don't alert.
             if (isHourly && run.head_branch !== 'main') {
@@ -56,50 +59,38 @@ jobs:
             }
 
             if (run.conclusion === 'success') {
-              let streak = 0;
               let known = true;
               try {
-                // Re-runs: stay quiet if this run had already succeeded once.
-                let failedAttempt = false;
-                for (let n = run.run_attempt - 1; n >= 1; n--) {
-                  const { data: previous } = await github.rest.actions.getWorkflowRunAttempt({
-                    owner, repo, run_id: run.id, attempt_number: n,
+                const latest = async (name) => {
+                  const { data } = await github.rest.actions.listArtifactsForRepo({
+                    owner, repo, name, per_page: 100,
                   });
-                  if (previous.conclusion === 'success') return;
-                  if (FAILED_CONCLUSIONS.includes(previous.conclusion)) failedAttempt = true;
-                }
-                if (failedAttempt) streak++;
+                  // Ignore markers uploaded by runs from forks.
+                  const own = data.artifacts.filter(
+                    (a) => a.workflow_run?.head_repository_id === a.workflow_run?.repository_id,
+                  );
+                  return Math.max(0, ...own.map((a) => Date.parse(a.created_at)));
+                };
+                const alerted = await latest(`alerted-${key}`);
+                if (alerted === 0 || (await latest(`recovered-${key}`)) >= alerted) return;
 
-                let reached = false;
+                // Stay quiet if a newer run has failed.
                 outer: for await (const { data: runs } of github.paginate.iterator(
                   github.rest.actions.listWorkflowRuns,
                   {
                     owner, repo, workflow_id: run.workflow_id, branch: run.head_branch,
-                    status: 'completed', per_page: 100,
+                    status: 'completed', created: `>=${run.created_at}`, per_page: 100,
                   },
                 )) {
                   for (const r of runs) {
-                    const failed = FAILED_CONCLUSIONS.includes(r.conclusion);
-                    if (r.id === run.id) {
-                      reached = true;
-                    } else if (!reached) {
-                      // A newer result supersedes this one.
-                      if (failed || r.conclusion === 'success') return;
-                    } else if (failed) {
-                      streak++;
-                    } else if (r.conclusion === 'success') {
-                      break outer;
-                    }
+                    if (r.id === run.id) break outer;
+                    if (FAILED_CONCLUSIONS.includes(r.conclusion)) return;
                   }
                 }
               } catch (error) {
                 known = false;
-                core.warning(`Could not read the run history: ${error.message}`);
+                core.warning(`Could not check for an earlier alert: ${error.message}`);
               }
-
-              // Only announce recovery if the failures were enough to trigger an alert.
-              // With unknown history, post anyway rather than miss a recovery.
-              if (known && streak < (isHourly ? THRESHOLD : 1)) return;
 
               const status = known ? '✅ Recovered' : '✅ Succeeded (history unavailable)';
               // Same keys as the failure alert, as the Slack workflow expects them all.
@@ -109,7 +100,7 @@ jobs:
                 run_url: run.html_url,
                 failed_step: 'none',
                 failing_since: 'none',
-                fail_count: known ? String(streak) : 'unknown',
+                fail_count: 'none',
                 commit_sha: run.head_sha.slice(0, 7),
                 commit_message: run.head_commit?.message.split('\n')[0] ?? 'none',
                 commit_author: run.head_commit?.author?.name ?? 'none',
@@ -126,6 +117,7 @@ jobs:
                 body: JSON.stringify({ ...variables, message }),
               });
               if (!res.ok) core.setFailed(`Slack webhook returned ${res.status}: ${await res.text()}`);
+              else if (known) core.setOutput('marker', `recovered-${key}`);
               return;
             }
 
@@ -249,4 +241,19 @@ jobs:
             });
             if (!res.ok) {
               core.setFailed(`Slack webhook returned ${res.status}: ${await res.text()}`);
+            } else {
+              core.setOutput('marker', `alerted-${key}`);
             }
+
+      - name: Create marker file
+        if: steps.notify.outputs.marker != ''
+        run: echo "$GITHUB_RUN_ID" > marker.txt
+
+      - name: Upload marker
+        if: steps.notify.outputs.marker != ''
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: ${{ steps.notify.outputs.marker }}
+          path: marker.txt
+          retention-days: 90
+          overwrite: true
