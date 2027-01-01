@@ -3,7 +3,7 @@ services:
     image: postgres:17.2
 
     ports:
-      - 54320:5432
+      - "${POSTGRES_HOST_PORT:-54320}:5432"
 
     environment:
       - POSTGRES_USER=postgres
