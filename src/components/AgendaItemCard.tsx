@@ -296,6 +296,7 @@ const TakeActionDropdown = ({
 }: TakeActionDropdownProps) => {
   return (
     <DropdownMenu
+      modal={false}
       onOpenChange={(isOpen) => isOpen && logAnalytics('Take action opened')}
     >
       <DropdownMenuTrigger asChild>
