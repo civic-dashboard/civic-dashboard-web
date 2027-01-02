@@ -64,20 +64,20 @@ Several features are currently living in the `labs` space. To add a labs feature
 - All PRs will generate a preview deployment, which is a live deployment of the app in the production environment with your code changes in the PR, only accessible via an obfuscated URL.
 - This is a very handy way to be able to check that your changes are working as expected before merging.
 - Any behavior you see in the preview deployment should (i say should because when does software _always_ do what you want it to) be identical once you merge to `main`.
-- Note that preview deployments run against the production database since we currently have no staging database!! see [Migrations](#migrations) for more info.
+- Note that preview deployments run against the production database since we currently have no staging database! Because migrations only run after a PR merges to `main`, a preview of a PR that requires a schema change will not work until its migration merges. See [Database migrations](#database-migrations) for more info.
 
 ### Database migrations
 
 - There is a CI check which ensures that the migrations run successfully against an empty database, and that source code which is generated from the contents of the database is up to date.
-- There are currently no workflows which automatically run database migrations against production.
-- If you're merging a pull request with a migration to `main` (which will deploy the web app to prod), you should manually run the migration and ensure it succeeds _before_ merging the PR.
-- You can run the migrations on your PR by dispatching [the `migrate_database` workflow](https://github.com/civic-dashboard/civic-dashboard-web/actions/workflows/migrate_database.yml) from your branch (or asking someone who has the appropriate permissions to do so).
-- Since preview deployments currently run against the production database, you can use that PR's preview deployment to validate changes before merging the code.
-- Since you will be migrating the production database _before_ deploying the code which accesses the new database, your DB changes should be compatible with the backend code which exists on the main branch as well as your PR.
-- If it would be onerous to meet this requirement (sometimes it means you'd have to do a bunch of extra work and split your change into multiple PRs), we're still at a stage of growth where it's acceptable to run the migrations knowing they will cause some breakage on production if:
-  - you are available to quickly merge your PR once you've validated that everything is working as expected.
-  - you are available to quickly roll back your migration if everything is not working as expected.
-  - you understand how to execute all of the above steps prior to running the migration against production.
+- When a PR merges to `main`, `.github/workflows/deploy.yml` automatically runs any pending migrations with `npx kysely migrate:latest` (without running seeds) after `npm ci` and before deploying the app. If a migration fails, the deploy stops.
+- `kysely.config.ts` sets `allowUnorderedMigrations: true`, so a migration whose timestamp is earlier than an already-applied migration does not block deploys when it merges later.
+- Since the hourly scheduled deploys also run `deploy.yml`, they simply confirm no migrations are pending unless one was merged.
+- Preview deployments share the production database, so a preview of a PR that requires a schema change will not work until its migration merges to `main`.
+- Because migrations run before the new code deploys, your DB changes should be compatible with the code already on `main` as well as your PR.
+- If it would be onerous to meet this requirement (sometimes it means you'd have to do a bunch of extra work and split your change into multiple PRs), we're still at a stage of growth where it's acceptable to merge a breaking migration if:
+  - you are available to quickly verify the deploy once the migration runs and the new code deploys.
+  - you are available to quickly roll back your migration if anything goes wrong.
+  - you understand how to execute all of the above steps prior to merging.
 
 ## Dependencies
 
