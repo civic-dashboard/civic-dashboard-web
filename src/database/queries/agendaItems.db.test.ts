@@ -1,6 +1,9 @@
 import { Address } from '@/api/agendaItem';
+import { DB } from '@/database/allDbTypes';
 import { createDB } from '@/database/kyselyDb';
+import { createPostgres } from '@/database/psql';
 import {
+  acquireCategoryWriteLock,
   getAgendaItemByReference,
   getMotionsWithVotesByReference,
   getPendingConsiderationIds,
@@ -10,6 +13,7 @@ import {
   processAgendaItemSubjectTerms,
   searchAgendaItems,
   setAgendaItemsToNotified,
+  syncAgendaItemSubjectTermsAndCategories,
   updateAgendaItemCategories,
 } from '@/database/queries/agendaItems';
 import { subscribeToSearch } from '@/database/queries/subscriptions';
@@ -21,7 +25,8 @@ import {
   rawVote,
 } from '@/database/testDb';
 import { SearchOptions, SearchPagination } from '@/logic/search';
-import { sql } from 'kysely';
+import { Kysely, sql } from 'kysely';
+import { PostgresJSDialect } from 'kysely-postgres-js';
 import { describe, expect, it } from 'vitest';
 
 const db = createDB();
@@ -299,6 +304,70 @@ describe('updateAgendaItemCategories', () => {
     expect(await updateAgendaItemCategories(db)).toBe(0);
     expect(await categories()).toHaveLength(3);
   });
+
+  it('removes categories whose subject terms are no longer present', async () => {
+    await insertTerms();
+    await updateAgendaItemCategories(db);
+    await db
+      .deleteFrom('AgendaItemSubjectTerms')
+      .where('agendaItemId', '=', 1)
+      .where('subjectTermSlug', '=', 'cycling')
+      .execute();
+
+    await updateAgendaItemCategories(db, [1]);
+
+    expect(await categories()).toEqual([
+      { agendaItemId: 1, category: 'housing' },
+      { agendaItemId: 2, category: 'parks' },
+    ]);
+  });
+});
+
+describe('syncAgendaItemSubjectTermsAndCategories', () => {
+  it('removes terms and categories that an item no longer has', async () => {
+    await syncAgendaItemSubjectTermsAndCategories(db, [
+      { agendaItemId: 1, subjectTerms: 'housing; cycling' },
+      { agendaItemId: 2, subjectTerms: 'parks' },
+    ]);
+
+    // Remove cycling from item 1; item 2 is outside this batch.
+    await syncAgendaItemSubjectTermsAndCategories(db, [
+      { agendaItemId: 1, subjectTerms: 'housing' },
+    ]);
+
+    expect(await subjectTerms()).toEqual([
+      {
+        agendaItemId: 1,
+        subjectTermRaw: 'housing',
+        subjectTermNormalized: 'housing',
+        subjectTermSlug: 'housing',
+      },
+      {
+        agendaItemId: 2,
+        subjectTermRaw: 'parks',
+        subjectTermNormalized: 'parks',
+        subjectTermSlug: 'parks',
+      },
+    ]);
+    expect(await categories()).toEqual([
+      { agendaItemId: 1, category: 'housing' },
+      { agendaItemId: 2, category: 'parks' },
+    ]);
+  });
+
+  it('clears all terms and categories when subjectTerms becomes empty', async () => {
+    await syncAgendaItemSubjectTermsAndCategories(db, [
+      { agendaItemId: 1, subjectTerms: 'housing; cycling' },
+    ]);
+
+    const result = await syncAgendaItemSubjectTermsAndCategories(db, [
+      { agendaItemId: 1, subjectTerms: '' },
+    ]);
+
+    expect(result).toEqual({ subjectTermsCount: 0, categoriesCount: 0 });
+    expect(await subjectTerms()).toEqual([]);
+    expect(await categories()).toEqual([]);
+  });
 });
 
 describe('processAgendaItemSubjectTerms', () => {
@@ -360,6 +429,141 @@ describe('processAgendaItemSubjectTerms', () => {
 
     expect(await subjectTerms()).toHaveLength(2_501);
     expect(await categories()).toHaveLength(2_501);
+  });
+
+  it('leaves the previous subject terms and categories intact when a rebuild fails mid-run', async () => {
+    await insertAgendaItemRows(db, [
+      agendaItem({ agendaItemId: 1, subjectTerms: 'housing' }),
+      agendaItem({
+        reference: '2026.CC1.2',
+        agendaItemId: 2,
+        subjectTerms: 'cycling',
+      }),
+    ]);
+    await processAgendaItemSubjectTerms(db);
+
+    const beforeTerms = await subjectTerms();
+    const beforeCategories = await categories();
+
+    // Force a failure after DELETE runs inside the rebuild transaction by
+    // raising an exception on insert for agendaItemId = 2.
+    await sql
+      .raw(
+        `
+        CREATE OR REPLACE FUNCTION fail_on_item_2() RETURNS TRIGGER AS $$
+        BEGIN
+          IF NEW."agendaItemId" = 2 THEN
+            RAISE EXCEPTION 'forced rebuild failure';
+          END IF;
+          RETURN NEW;
+        END;
+        $$ LANGUAGE plpgsql;
+
+        CREATE TRIGGER trg_fail_on_item_2
+          BEFORE INSERT ON "AgendaItemSubjectTerms"
+          FOR EACH ROW EXECUTE FUNCTION fail_on_item_2();
+      `,
+      )
+      .execute(db);
+
+    try {
+      await expect(processAgendaItemSubjectTerms(db)).rejects.toThrow(
+        'forced rebuild failure',
+      );
+    } finally {
+      await sql`
+        DROP TRIGGER IF EXISTS trg_fail_on_item_2 ON "AgendaItemSubjectTerms";
+
+        DROP FUNCTION IF EXISTS fail_on_item_2 ();
+      `.execute(db);
+    }
+
+    expect(await subjectTerms()).toEqual(beforeTerms);
+    expect(await categories()).toEqual(beforeCategories);
+  });
+
+  it('keeps old rows visible to readers and serializes concurrent hourly updates', async () => {
+    await insertAgendaItemRows(db, [
+      agendaItem({ agendaItemId: 1, subjectTerms: 'housing' }),
+    ]);
+    await processAgendaItemSubjectTerms(db);
+
+    const createIsolatedDb = () =>
+      new Kysely<DB>({
+        dialect: new PostgresJSDialect({ postgres: createPostgres() }),
+      });
+    const readerDb = createIsolatedDb();
+    const updaterDb = createIsolatedDb();
+    let releaseRebuild!: () => void;
+    const rebuildLocked = new Promise<void>((resolve) => {
+      releaseRebuild = resolve;
+    });
+    let markLockHeld!: () => void;
+    const lockHeld = new Promise<void>((resolve) => {
+      markLockHeld = resolve;
+    });
+
+    try {
+      const rebuildPromise = db.transaction().execute(async (trx) => {
+        await acquireCategoryWriteLock(trx);
+        await trx.deleteFrom('AgendaItemCategories').execute();
+        await trx.deleteFrom('AgendaItemSubjectTerms').execute();
+        markLockHeld();
+        await rebuildLocked;
+        await processAgendaItemSubjectTerms(trx);
+      });
+
+      await lockHeld;
+
+      // Reader on another connection is not blocked and still sees the old rows.
+      const midRunRows = await readerDb
+        .selectFrom('AgendaItemCategories as aic')
+        .innerJoin(
+          'AgendaItemSubjectTerms as atst',
+          'atst.agendaItemId',
+          'aic.agendaItemId',
+        )
+        .select(['aic.agendaItemId', 'aic.category', 'atst.subjectTermSlug'])
+        .execute();
+      expect(midRunRows).toEqual([
+        { agendaItemId: 1, category: 'housing', subjectTermSlug: 'housing' },
+      ]);
+
+      // Start a concurrent hourly update without manually acquiring the lock,
+      // proving syncAgendaItemSubjectTermsAndCategories serializes behind it.
+      let updaterFinished = false;
+      const updatePromise = insertAgendaItemRows(updaterDb, [
+        agendaItem({
+          reference: '2026.CC1.2',
+          agendaItemId: 2,
+          subjectTerms: 'parks',
+        }),
+      ])
+        .then(() =>
+          syncAgendaItemSubjectTermsAndCategories(updaterDb, [
+            { agendaItemId: 2, subjectTerms: 'parks' },
+          ]),
+        )
+        .then(() => {
+          updaterFinished = true;
+        });
+
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(updaterFinished).toBe(false);
+
+      releaseRebuild();
+      await Promise.all([rebuildPromise, updatePromise]);
+
+      expect(await categories()).toEqual([
+        { agendaItemId: 1, category: 'housing' },
+        { agendaItemId: 2, category: 'parks' },
+      ]);
+      expect(await subjectTerms()).toHaveLength(2);
+    } finally {
+      releaseRebuild();
+      await readerDb.destroy();
+      await updaterDb.destroy();
+    }
   });
 });
 

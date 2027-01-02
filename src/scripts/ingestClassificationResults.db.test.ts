@@ -1,6 +1,7 @@
 import { createDB } from '@/database/kyselyDb';
 import { agendaItem, insertAgendaItemRows } from '@/database/testDb';
 import { ingestClassificationResults } from '@/scripts/ingestClassificationResults';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 const db = createDB();
@@ -89,5 +90,58 @@ describe('ingestClassificationResults', () => {
       cycling: 'bikes',
       kennels: 'dogs',
     });
+  });
+
+  it('rolls back TagCategories and derived tables when the rebuild fails', async () => {
+    await ingestClassificationResults(db, [entry('bikes', 'cycling')], {
+      replaceAll: false,
+    });
+    expect(await itemCategories()).toEqual([
+      { agendaItemId: 1, category: 'bikes' },
+    ]);
+
+    await sql
+      .raw(
+        `
+        CREATE OR REPLACE FUNCTION fail_rebuild_on_ingest() RETURNS TRIGGER AS $$
+        BEGIN
+          RAISE EXCEPTION 'forced ingest rebuild failure';
+        END;
+        $$ LANGUAGE plpgsql;
+
+        CREATE TRIGGER trg_fail_rebuild_on_ingest
+          BEFORE INSERT ON "AgendaItemSubjectTerms"
+          FOR EACH ROW EXECUTE FUNCTION fail_rebuild_on_ingest();
+      `,
+      )
+      .execute(db);
+
+    try {
+      await expect(
+        ingestClassificationResults(db, [entry('Biking', 'cycling')], {
+          replaceAll: true,
+        }),
+      ).rejects.toThrow('forced ingest rebuild failure');
+    } finally {
+      await sql`
+        DROP TRIGGER IF EXISTS trg_fail_rebuild_on_ingest ON "AgendaItemSubjectTerms";
+
+        DROP FUNCTION IF EXISTS fail_rebuild_on_ingest ();
+      `.execute(db);
+    }
+
+    expect(await tagCategories()).toEqual({
+      cycling: 'bikes',
+      kennels: 'dogs',
+    });
+    expect(await itemCategories()).toEqual([
+      { agendaItemId: 1, category: 'bikes' },
+    ]);
+    expect(
+      await db
+        .selectFrom('AgendaItemSubjectTerms')
+        .select(['agendaItemId', 'subjectTermSlug'])
+        .execute(),
+    ).toEqual([{ agendaItemId: 1, subjectTermSlug: 'cycling' }]);
   });
 });

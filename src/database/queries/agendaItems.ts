@@ -121,6 +121,24 @@ export const insertAgendaItems = async (
     .execute();
 };
 
+const CATEGORY_WRITE_LOCK_KEY = 7042698;
+const MAX_IDS_PER_QUERY = 8_000;
+
+export const inTransaction = <T>(
+  db: Kysely<DB>,
+  fn: (trx: Kysely<DB>) => Promise<T>,
+): Promise<T> => (db.isTransaction ? fn(db) : db.transaction().execute(fn));
+
+// Serializes full category rebuilds against hourly agenda item updates
+// without blocking concurrent SELECT readers (unlike TRUNCATE).
+export const acquireCategoryWriteLock = async (
+  trx: Kysely<DB>,
+): Promise<void> => {
+  await sql`SELECT pg_advisory_xact_lock(${CATEGORY_WRITE_LOCK_KEY})`.execute(
+    trx,
+  );
+};
+
 export const insertAgendaItemSubjectTerms = async (
   db: Kysely<DB>,
   items: AgendaItemSubjectTerm[],
@@ -133,7 +151,7 @@ export const insertAgendaItemSubjectTerms = async (
   // Inserts are batched due to postgres limit of 65,535 bind parameters per
   // statement. A complete backfill of the data would exceed this (100k+).
   const maxRowsPerInsert = 8_000;
-  return db.transaction().execute(async (trx) => {
+  return inTransaction(db, async (trx) => {
     let insertedRowCount = 0;
     for (let i = 0; i < uniqueRows.length; i += maxRowsPerInsert) {
       const rows = await trx
@@ -177,28 +195,97 @@ export const updateAgendaItemCategories = async (
     return 0;
   }
 
-  const result = await db
-    .insertInto('AgendaItemCategories')
-    .expression((eb) => {
-      let query = eb
-        .selectFrom('AgendaItemSubjectTerms as atst')
-        .innerJoin('TagCategories as tc', 'atst.subjectTermSlug', 'tc.tagSlug')
-        // Unclassifiable terms keep a TagCategories row so they aren't
-        // classified again, but it isn't a category to show on an item.
-        .where('tc.category', '!=', 'Uncategorized')
-        .select(['atst.agendaItemId', 'tc.category'])
-        .distinct();
+  return inTransaction(db, async (trx) => {
+    await trx
+      .deleteFrom('AgendaItemCategories as aic')
+      .$if(Boolean(agendaItemIds), (qb) =>
+        qb.where('aic.agendaItemId', 'in', agendaItemIds!),
+      )
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('AgendaItemSubjectTerms as atst')
+              .innerJoin(
+                'TagCategories as tc',
+                'atst.subjectTermSlug',
+                'tc.tagSlug',
+              )
+              .select(eb.val(1).as('one'))
+              .whereRef('atst.agendaItemId', '=', 'aic.agendaItemId')
+              .whereRef('tc.category', '=', 'aic.category')
+              .where('tc.category', '!=', 'Uncategorized'),
+          ),
+        ),
+      )
+      .execute();
 
-      if (agendaItemIds) {
-        query = query.where('atst.agendaItemId', 'in', agendaItemIds);
-      }
+    const result = await trx
+      .insertInto('AgendaItemCategories')
+      .expression((eb) => {
+        let query = eb
+          .selectFrom('AgendaItemSubjectTerms as atst')
+          .innerJoin(
+            'TagCategories as tc',
+            'atst.subjectTermSlug',
+            'tc.tagSlug',
+          )
+          // Unclassifiable terms keep a TagCategories row so they aren't
+          // classified again, but it isn't a category to show on an item.
+          .where('tc.category', '!=', 'Uncategorized')
+          .select(['atst.agendaItemId', 'tc.category'])
+          .distinct();
 
-      return query;
-    })
-    .onConflict((oc) => oc.columns(['agendaItemId', 'category']).doNothing())
-    .executeTakeFirst();
+        if (agendaItemIds) {
+          query = query.where('atst.agendaItemId', 'in', agendaItemIds);
+        }
 
-  return Number(result?.numInsertedOrUpdatedRows ?? 0);
+        return query;
+      })
+      .onConflict((oc) => oc.columns(['agendaItemId', 'category']).doNothing())
+      .executeTakeFirst();
+
+    return Number(result?.numInsertedOrUpdatedRows ?? 0);
+  });
+};
+
+export const syncAgendaItemSubjectTermsAndCategories = async (
+  db: Kysely<DB>,
+  agendaItems: TMMISAgendaItem[] | AgendaItemForSubjectTerm[],
+): Promise<{ subjectTermsCount: number; categoriesCount: number }> => {
+  if (agendaItems.length === 0) {
+    return { subjectTermsCount: 0, categoriesCount: 0 };
+  }
+
+  const uniqueAgendaItemIds = [
+    ...new Set(agendaItems.map((item) => item.agendaItemId)),
+  ];
+  const normalizedSubjectTerms = normalizeSubjectTerms(agendaItems);
+
+  return inTransaction(db, async (trx) => {
+    await acquireCategoryWriteLock(trx);
+
+    let categoriesCount = 0;
+    for (let i = 0; i < uniqueAgendaItemIds.length; i += MAX_IDS_PER_QUERY) {
+      const idChunk = uniqueAgendaItemIds.slice(i, i + MAX_IDS_PER_QUERY);
+      await trx
+        .deleteFrom('AgendaItemSubjectTerms')
+        .where('agendaItemId', 'in', idChunk)
+        .execute();
+    }
+
+    const subjectTermsCount =
+      normalizedSubjectTerms.length > 0
+        ? await insertAgendaItemSubjectTerms(trx, normalizedSubjectTerms)
+        : 0;
+
+    for (let i = 0; i < uniqueAgendaItemIds.length; i += MAX_IDS_PER_QUERY) {
+      const idChunk = uniqueAgendaItemIds.slice(i, i + MAX_IDS_PER_QUERY);
+      categoriesCount += await updateAgendaItemCategories(trx, idChunk);
+    }
+
+    return { subjectTermsCount, categoriesCount };
+  });
 };
 
 export function normalizeSubjectTerms(
@@ -221,47 +308,51 @@ export function normalizeSubjectTerms(
 }
 
 export const processAgendaItemSubjectTerms = async (db: Kysely<DB>) => {
-  await sql`truncate table "AgendaItemCategories"`.execute(db);
-  await sql`truncate table "AgendaItemSubjectTerms"`.execute(db);
-  console.log('Truncated AgendaItemCategories and AgendaItemSubjectTerms.');
+  await inTransaction(db, async (trx) => {
+    await acquireCategoryWriteLock(trx);
+    // Use DELETE instead of TRUNCATE so concurrent readers see the previous
+    // committed rows via MVCC instead of blocking on ACCESS EXCLUSIVE.
+    await trx.deleteFrom('AgendaItemCategories').execute();
+    await trx.deleteFrom('AgendaItemSubjectTerms').execute();
+    console.log('Cleared AgendaItemCategories and AgendaItemSubjectTerms.');
 
-  // Fetch agenda items and process by batchSize sequentially
-  let offset = 0;
-  // Setting medium batch size
-  const batchSize = 2_500;
-  let hasMore = true;
-  while (hasMore) {
-    const agendaItemRecords = await db
-      .selectFrom('RawAgendaItemConsiderations')
-      .select(['reference', 'meetingId', 'agendaItemId', 'subjectTerms'])
-      .limit(batchSize)
-      .offset(offset)
-      .orderBy('agendaItemId')
-      .execute();
+    // Fetch agenda items and process by batchSize sequentially
+    let offset = 0;
+    // Setting medium batch size
+    const batchSize = 2_500;
+    let hasMore = true;
+    while (hasMore) {
+      const agendaItemRecords = await trx
+        .selectFrom('RawAgendaItemConsiderations')
+        .select(['reference', 'meetingId', 'agendaItemId', 'subjectTerms'])
+        .limit(batchSize)
+        .offset(offset)
+        .orderBy('agendaItemId')
+        .execute();
 
-    hasMore = agendaItemRecords.length > 0;
-    if (!hasMore) break;
+      hasMore = agendaItemRecords.length > 0;
+      if (!hasMore) break;
 
-    // Normalize subject terms
-    const normalizedSubjectTerms = normalizeSubjectTerms(agendaItemRecords);
+      const normalizedSubjectTerms = normalizeSubjectTerms(agendaItemRecords);
 
-    if (normalizedSubjectTerms.length > 0) {
-      const rowsInserted = await insertAgendaItemSubjectTerms(
-        db,
-        normalizedSubjectTerms,
-      );
-      const categoriesCount = await updateAgendaItemCategories(
-        db,
-        agendaItemRecords.map((r) => r.agendaItemId),
-      );
-      console.log(
-        `Processed and inserted ${rowsInserted} subject terms and mapped ${categoriesCount} categories for agenda items.`,
-      );
-    } else {
-      console.log('No subject terms to process for agenda items.');
+      if (normalizedSubjectTerms.length > 0) {
+        const rowsInserted = await insertAgendaItemSubjectTerms(
+          trx,
+          normalizedSubjectTerms,
+        );
+        const categoriesCount = await updateAgendaItemCategories(
+          trx,
+          agendaItemRecords.map((r) => r.agendaItemId),
+        );
+        console.log(
+          `Processed and inserted ${rowsInserted} subject terms and mapped ${categoriesCount} categories for agenda items.`,
+        );
+      } else {
+        console.log('No subject terms to process for agenda items.');
+      }
+      offset += batchSize;
     }
-    offset += batchSize;
-  }
+  });
 };
 
 export const getAgendaItemByReference = async (

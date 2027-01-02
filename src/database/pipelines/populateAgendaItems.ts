@@ -1,12 +1,12 @@
 import { fetchAgendaItems } from '@/api/agendaItem';
 import {
+  acquireCategoryWriteLock,
+  inTransaction,
   insertAgendaItems,
-  insertAgendaItemSubjectTerms,
-  updateAgendaItemCategories,
+  syncAgendaItemSubjectTermsAndCategories,
 } from '@/database/queries/agendaItems';
 import { Kysely } from 'kysely';
 import { DB } from '@/database/allDbTypes';
-import { normalizeSubjectTerms } from '@/database/queries/agendaItems';
 export const populateAgendaItems = async (
   db: Kysely<DB>,
   start: Date,
@@ -23,21 +23,22 @@ export const populateAgendaItems = async (
       end: nextMonth > end ? end : nextMonth,
     });
     if (agendaItems.length > 0) {
-      const result = await insertAgendaItems(db, agendaItems);
-      insertedCount += result[0].numInsertedOrUpdatedRows ?? BigInt(0);
-      const normalizedSubjectTerms = normalizeSubjectTerms(agendaItems);
-      console.log(
-        `${normalizedSubjectTerms.length} normalized subject terms found`,
-      );
-      if (normalizedSubjectTerms.length > 0) {
-        await insertAgendaItemSubjectTerms(db, normalizedSubjectTerms);
-        //It only updates the categories for the specific agendaItemIds that were just fetched and inserted in that batch
-        const categoriesCount = await updateAgendaItemCategories(
-          db,
-          agendaItems.map((item) => item.agendaItemId),
-        );
-        console.log(`Updated ${categoriesCount} categories`);
-      }
+      const { batchInsertedCount, subjectTermsCount, categoriesCount } =
+        await inTransaction(db, async (trx) => {
+          await acquireCategoryWriteLock(trx);
+          const result = await insertAgendaItems(trx, agendaItems);
+          const synced = await syncAgendaItemSubjectTermsAndCategories(
+            trx,
+            agendaItems,
+          );
+          return {
+            batchInsertedCount: result[0].numInsertedOrUpdatedRows ?? BigInt(0),
+            ...synced,
+          };
+        });
+      insertedCount += batchInsertedCount;
+      console.log(`${subjectTermsCount} normalized subject terms synced`);
+      console.log(`Updated ${categoriesCount} categories`);
     }
     console.log('inserted:', insertedCount);
 

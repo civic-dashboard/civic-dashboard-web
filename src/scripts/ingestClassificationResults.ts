@@ -16,7 +16,11 @@ import { parseArgs } from 'node:util';
 import { Kysely } from 'kysely';
 import { DB } from '@/database/allDbTypes';
 import { createDB } from '@/database/kyselyDb';
-import { processAgendaItemSubjectTerms } from '@/database/queries/agendaItems';
+import {
+  acquireCategoryWriteLock,
+  inTransaction,
+  processAgendaItemSubjectTerms,
+} from '@/database/queries/agendaItems';
 
 type CategoryMappingEntry = {
   tagRaw: string;
@@ -48,7 +52,7 @@ async function upsertTagCategories(
 ): Promise<void> {
   const slugs = entries.map((e) => e.tagSlug);
 
-  await db.transaction().execute(async (trx) => {
+  await inTransaction(db, async (trx) => {
     await trx
       .deleteFrom('TagCategories')
       .$if(!replaceAll, (query) => query.where('tagSlug', 'in', slugs))
@@ -80,11 +84,14 @@ export async function ingestClassificationResults(
     `Prepared ${mappingEntries.length} term→category mappings for insertion`,
   );
 
-  await upsertTagCategories(db, mappingEntries, replaceAll);
+  await inTransaction(db, async (trx) => {
+    await acquireCategoryWriteLock(trx);
+    await upsertTagCategories(trx, mappingEntries, replaceAll);
 
-  console.log('');
-  console.log('── Rebuilding derived tables ──');
-  await processAgendaItemSubjectTerms(db);
+    console.log('');
+    console.log('── Rebuilding derived tables ──');
+    await processAgendaItemSubjectTerms(trx);
+  });
 
   console.log('');
   console.log('── Ingestion Summary ──');
