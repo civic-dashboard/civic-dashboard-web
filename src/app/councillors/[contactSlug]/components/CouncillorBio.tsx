@@ -51,7 +51,7 @@ export default function ContactBio({
           <div className="min-w-48 max-w-48 h-48 relative rounded-full overflow-hidden">
             <Image
               src={contact.photoUrl!}
-              alt={`Photo of ${contact.contactName}`}
+              alt={contact.contactName}
               fill
               className="object-cover object-top"
               onError={() => setShowFallbackAvatar(true)}

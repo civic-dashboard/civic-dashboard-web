@@ -102,6 +102,26 @@ DATABASE_URL=postgresql://postgres:postgres@localhost:54320/civic_dashboard_test
 
 Run the migrations command again after pulling new migrations. On pull requests, the Check migrations job runs these tests.
 
+#### Accessibility checks
+
+`npm run test:a11y` runs [axe-core](https://github.com/dequelabs/axe-core) in headless Chromium against `/`, `/actions`, `/councillors`, `/how-council-works`, `/wiki`, and `/feedback` at `390px` and `1280px` widths (WCAG 2.0–2.2, levels A and AA). It prints the page, width, rule, and element for each violation and exits with a non-zero status if any violations are found.
+
+Install Chromium once before running it for the first time:
+
+```sh
+npx playwright install chromium
+```
+
+Run it against a local dev server (`http://localhost:3000` by default) or pass a custom base URL for another port or preview deployment:
+
+```sh
+npm run test:a11y
+npm run test:a11y -- http://localhost:3001
+npm run test:a11y -- https://civicdashboard.ca
+```
+
+You can also set `A11Y_BASE_URL` instead of passing a CLI argument. `npm run lint` also runs the recommended `eslint-plugin-jsx-a11y` rules on JSX files, including shared wrapper components.
+
 ### Emails
 
 We use maildev to preview emails in development. After starting your docker containers, navigate to http://localhost:1080 in your browser. All emails that are sent from the app in development mode will show up in this inbox!
