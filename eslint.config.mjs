@@ -4,6 +4,7 @@ import js from '@eslint/js';
 import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 import next from 'eslint-config-next';
+import jsxA11y from 'eslint-plugin-jsx-a11y';
 import sqlPlugin from 'eslint-plugin-sql';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -25,6 +26,29 @@ export default defineConfig([
   ...compat.extends('plugin:prettier/recommended'),
   ...compat.extends('plugin:react/recommended'),
   ...next,
+  {
+    settings: {
+      'jsx-a11y': {
+        components: {
+          Button: 'button',
+          ChipButton: 'button',
+          Input: 'input',
+          SearchInput: 'input',
+          TextArea: 'textarea',
+          ExternalLink: 'a',
+          AgendaItemLink: 'a',
+          ChipLink: 'a',
+          DropdownMenuLink: 'a',
+          PaginationLink: 'a',
+          Link: 'a',
+          Image: 'img',
+        },
+      },
+    },
+    rules: {
+      ...jsxA11y.flatConfigs.recommended.rules,
+    },
+  },
   {
     plugins: {
       sql: sqlPlugin,

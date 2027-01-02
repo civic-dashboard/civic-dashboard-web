@@ -43,6 +43,7 @@ const PaginationLink = ({
   className,
   isActive,
   size = 'sm',
+  children,
   ...props
 }: PaginationLinkProps) => (
   <a
@@ -55,7 +56,9 @@ const PaginationLink = ({
       className,
     )}
     {...props}
-  />
+  >
+    {children}
+  </a>
 );
 PaginationLink.displayName = 'PaginationLink';
 

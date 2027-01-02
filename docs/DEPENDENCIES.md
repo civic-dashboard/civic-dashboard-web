@@ -52,8 +52,10 @@ This file comprehensively lists the dependencies of the project, and why they ar
 
 ## Dev experience
 
-- All `eslint` related dependencies and `prettier` are for ensuring our codebase has consistent best practices and code style
+- All `eslint` related dependencies and `prettier` are for ensuring our codebase has consistent best practices and code style. Recommended `eslint-plugin-jsx-a11y` rules are enabled in `eslint.config.mjs` (bundled via `eslint-config-next`).
 - `vitest` runs our unit tests (`npm test`). Test files sit next to the code they test, e.g. `toSlug.test.ts` beside `toSlug.ts`
+- `playwright` launches headless Chromium for automated browser accessibility checks (`npm run test:a11y`).
+- `@axe-core/playwright` runs axe-core WCAG 2.0–2.2 A/AA checks against rendered pages inside Playwright.
 
 
 ## ML

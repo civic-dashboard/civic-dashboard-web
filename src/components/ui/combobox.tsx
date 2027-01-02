@@ -8,7 +8,14 @@ import {
   CommandList,
 } from '@/components/ui/command';
 import { cn } from '@/components/ui/utils';
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Popover,
   PopoverContent,
@@ -138,12 +145,15 @@ export const Combobox = <ID extends number | string>({
     [options, isValueSelected, reorderSelected],
   );
 
+  const listId = useId();
+
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <Button
           variant="outline"
           role="combobox"
+          aria-controls={open ? listId : undefined}
           aria-expanded={open}
           className={cn(
             'max-w-[300px] justify-between border-neutral-200 rounded-md',
@@ -157,36 +167,40 @@ export const Combobox = <ID extends number | string>({
         </Button>
       </PopoverTrigger>
       <PopoverContent className="max-w-[500px] p-0">
-        <Command>
-          {searchable && (
-            <CommandInput
-              placeholder={placeholder}
-              onValueChange={
-                resetScrollOnSearch ? onSearchValueChange : undefined
-              }
-            />
-          )}
-          <CommandList ref={commandListRef}>
-            {noResults && <CommandEmpty>{noResults}</CommandEmpty>}
-            <CommandGroup>
-              {orderedOptions.map((option) => (
-                <CommandItem
-                  key={option.id}
-                  value={option.label}
-                  onSelect={() => onSelect(option.id)}
-                >
-                  {option.label}
-                  <Check
-                    className={cn(
-                      'ml-auto',
-                      isValueSelected(option.id) ? 'opacity-100' : 'opacity-0',
-                    )}
-                  />
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          </CommandList>
-        </Command>
+        <div id={listId}>
+          <Command>
+            {searchable && (
+              <CommandInput
+                placeholder={placeholder}
+                onValueChange={
+                  resetScrollOnSearch ? onSearchValueChange : undefined
+                }
+              />
+            )}
+            <CommandList ref={commandListRef}>
+              {noResults && <CommandEmpty>{noResults}</CommandEmpty>}
+              <CommandGroup>
+                {orderedOptions.map((option) => (
+                  <CommandItem
+                    key={option.id}
+                    value={option.label}
+                    onSelect={() => onSelect(option.id)}
+                  >
+                    {option.label}
+                    <Check
+                      className={cn(
+                        'ml-auto',
+                        isValueSelected(option.id)
+                          ? 'opacity-100'
+                          : 'opacity-0',
+                      )}
+                    />
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </div>
       </PopoverContent>
     </Popover>
   );

@@ -41,12 +41,14 @@ export interface ChipLinkProps
     React.AnchorHTMLAttributes<HTMLAnchorElement>,
     VariantProps<typeof chipVariants> {}
 
-function ChipLink({ className, variant, ...props }: ChipLinkProps) {
+function ChipLink({ className, variant, children, ...props }: ChipLinkProps) {
   return (
     <a
       className={cn(chipVariants({ variant }), 'hover:underline', className)}
       {...props}
-    />
+    >
+      {children}
+    </a>
   );
 }
 

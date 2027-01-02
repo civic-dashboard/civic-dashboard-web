@@ -8,6 +8,11 @@ export type ExternalLinkProps = Omit<
   children?: React.ReactNode;
 };
 
-export const ExternalLink: React.FC<ExternalLinkProps> = (props) => (
-  <a {...props} target="_blank" rel="noopener noreferrer" />
+export const ExternalLink: React.FC<ExternalLinkProps> = ({
+  children,
+  ...props
+}) => (
+  <a {...props} target="_blank" rel="noopener noreferrer">
+    {children}
+  </a>
 );
