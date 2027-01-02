@@ -13,5 +13,7 @@ export default defineConfig({
   }),
   migrations: {
     migrationFolder: 'src/migrations',
+    // Allow migrations with earlier timestamps to apply after newer ones merge
+    allowUnorderedMigrations: true,
   },
 });

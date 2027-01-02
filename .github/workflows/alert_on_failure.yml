@@ -11,7 +11,6 @@ on:
       - Refresh subscription queries
       - Repopulate raw contacts and votes
       - Update decision bodies
-      - Migrate database
     types: [completed]
 
 permissions:

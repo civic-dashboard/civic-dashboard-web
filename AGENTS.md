@@ -31,10 +31,10 @@ Run `npm run validate` before you consider a change done, and fix everything it 
 ## Guardrails
 
 - Never push to or merge into `main`. A push to `main` deploys production and starts the jobs that update the production database.
-- Never run migrations against a shared database, and never dispatch workflows (`migrate_database`, `seed_database`, `preview_manual` or any other). Preview deployments use the production database.
+- Never run migrations against a shared database, and never dispatch workflows (`seed_database`, `preview_manual` or any other). Preview deployments use the production database.
 - Never commit `.env` files, API keys or other secrets.
 - Don't edit `src/database/generatedDbTypes.d.ts` by hand. `npm run db:update-types` regenerates it from a migrated database.
-- New migrations must also work with the code already on `main`, because production is migrated before the new code deploys. See the database migrations section of docs/CONTRIBUTING.md. The steps there for running migrations and dispatching `migrate_database` are for maintainers. If a change needs a migration run, stop and ask a maintainer.
+- New migrations must also work with the code already on `main`, because `.github/workflows/deploy.yml` runs pending migrations (`npx kysely migrate:latest`, without seeds) on merge to `main` before deploying the new code. See the database migrations section of docs/CONTRIBUTING.md. Preview deployments share the production database, so a preview of a PR that needs a schema change won't work until its migration merges.
 
 ## Conventions
 
