@@ -70,6 +70,7 @@ Several features are currently living in the `labs` space. To add a labs feature
 
 - There is a CI check which ensures that the migrations run successfully against an empty database, and that source code which is generated from the contents of the database is up to date.
 - There are currently no workflows which automatically run database migrations against production.
+- `npm run db:run-migrations` also runs every seed in `seeds/`, including when the Migrate database workflow runs it against production. Seeds must be safe to rerun and must not overwrite existing data.
 - If you're merging a pull request with a migration to `main` (which will deploy the web app to prod), you should manually run the migration and ensure it succeeds _before_ merging the PR.
 - You can run the migrations on your PR by dispatching [the `migrate_database` workflow](https://github.com/civic-dashboard/civic-dashboard-web/actions/workflows/migrate_database.yml) from your branch (or asking someone who has the appropriate permissions to do so).
 - Since preview deployments currently run against the production database, you can use that PR's preview deployment to validate changes before merging the code.
